@@ -1,0 +1,63 @@
+# Ядро «конструктора» (Core Kit)
+
+Принцип пользователя (03.12.2026): игра — это не «остров», а **движок-конструктор**. В базе — хорошая
+недорогая физика, свет, тени и сотни продуманных мелочей взаимодействия. Сеттинг (остров, тайга, город…),
+мир, история, часть механик и новые анимации под новые предметы **подключаются данными и моделями**,
+база не переписывается.
+
+## Правила для любой новой работы
+1. **Типы, а не модели.** Поведение задаётся типом/подтипом в данных: тип поверхности (`sand_dry`, `mud`,
+   `moss_rock`…), класс растения (`grass`, `shrub`, `sapling`, `tree`…), вид штампа поля (`step`, `drag`…),
+   класс существа. Код никогда не пишется «под модель X».
+2. **Данные — в таблицах** `assets/data/*.json` и `assets/data/kit/*.json`; модели — в каталоге
+   `assets/catalog/*.json` (см. `scripts/core/asset_catalog.gd`). Новый сеттинг = новые таблицы + модели.
+3. **Дёшево по памяти, нагрузка — на видеокарту:** шейдеры, маленькие текстуры-поля, пулы частиц,
+   MultiMesh; никаких тяжёлых узлов на каждую травинку.
+4. **Общие глобальные параметры шейдеров** (`project.godot [shader_globals]`) — единый «язык» между
+   системами: ветер, погода, поле взаимодействия, следы.
+
+## Сервисы ядра
+
+| Сервис | Где | Что даёт |
+|---|---|---|
+| **InteractionField** | `scripts/core/kit/interaction_field.gd`, `shaders/kit/interaction_field.gdshaderinc`, данные `assets/data/kit/interaction_kinds.json` | Поле взаимодействия ~64 м вокруг камеры: нажим, примятость (тропа), вода, жар, скорость давящего. Любой шейдер реагирует на игрока/зверей/предметы. |
+| **Surfaces** | `scripts/mech/surfaces.gd`, `assets/data/surfaces.json` | Тип поверхности под ногой/в точке → скорость, громкость шагов, глубина следа, эффекты поверхности (`fx`). |
+| **Materials** | `scripts/mech/materials.gd`, `assets/data/materials.json` | Свойства материалов предметов (плавучесть, горючесть, звук, пробиваемость…). |
+| **Perception** | `scripts/mech/perception.gd` | Раздражители (звук, свет, запах, кровь) → реакции животных и ботов. |
+| **ShowBus** | `scripts/mech/show_bus.gd` | События с тегами → очки, реплики, рейтинг (шоу-обвязка; заменяемая). |
+| **SandTracks** (деформация грунта) | `scripts/world/sand_tracks.gd` | Отпечатки, вмятины, борозды, отпечаток тела; карта следов для шейдера рельефа. Реакция — по типу поверхности. |
+| **GroundFx** | `scripts/core/kit/ground_fx.gd`, `assets/data/kit/ground_fx.json` | Мелочи поверхности по типам: пыль, грязь, ручейки песка, катящиеся камешки, норки. |
+| **Wounds / DamageMask** | `scripts/fauna/wounds.gd`, `damage_mask.gd` | Раны и кровь на любой коже по UV. |
+| **Каталог ассетов** | `scripts/core/asset_catalog.gd`, `assets/catalog/*.json` | Все модели с зонами, размерами, классом коллизии, хитбоксом. |
+| **WindFx / погода** | `scripts/world/weather/*`, глобальные `wind_*`, `weather_*` | Единый ветер и погода для всех шейдеров. |
+
+## InteractionField — API
+
+```gdscript
+InteractionField.stamp(pos: Vector3, radius := -1.0, kind := &"step", strength := 1.0, vel := Vector3.ZERO)
+InteractionField.stamp_line(a: Vector3, b: Vector3, radius := -1.0, kind := &"drag", strength := 1.0)
+InteractionField.sample(pos) -> Vector4   # (нажим, примятость, вода, жар), CPU — для логики
+InteractionField.kinds() -> Array[StringName]
+```
+Автоматически пишут узлы групп из таблицы `auto` (по умолчанию `characters` → `step`, `animals` → `small`,
+`kit_field_source` → `step`). Узел может задать `meta field_kind` и `meta field_radius`. Радиус зверя
+берётся по габариту модели.
+
+Шейдер:
+```glsl
+#include "res://shaders/kit/interaction_field.gdshaderinc"
+vec3 f = kit_field(wpos.xz);        // x нажим, y примятость, z вода
+vec2 v = kit_field_v(wpos.xz);      // скорость давящего, м/с
+vec2 g = kit_field_grad(wpos.xz);   // градиент нажима: отталкивать в −g
+float heat = kit_field_heat(wpos.xz);
+```
+Текстуры: `kit_field_map` (RGB = нажим, примятость, вода) и `kit_field_vel` (RG = скорость 0.5 + v/8,
+B = жар), окно `kit_field_rect` (x0, z0, размер, вкл). 256² на 64 м — ~25 см на пиксель.
+
+## Как подключить новый сеттинг
+1. Модели → `assets/catalog/<сеттинг>_*.json` (категория, зоны, размер, collision, hitbox).
+2. Поверхности → строки в `assets/data/surfaces.json` (`surfaces`, `zone_to_surface`, `fx`).
+3. Виды штампов поля, если нужны новые (снег, болото) → `assets/data/kit/interaction_kinds.json`.
+4. Эффекты поверхностей → `assets/data/kit/ground_fx.json` (пресеты частиц, цвета).
+5. Материалы предметов → `assets/data/materials.json`.
+Код ядра не меняется.

@@ -23,6 +23,7 @@ Surfaces="*res://scripts/mech/surfaces.gd"
 ShowBus="*res://scripts/mech/show_bus.gd"
 Perception="*res://scripts/mech/perception.gd"
 Wounds="*res://scripts/fauna/wounds.gd"
+InteractionField="*res://scripts/core/kit/interaction_field.gd"
 
 [display]
 
@@ -52,6 +53,19 @@ textures/vram_compression/import_etc2_astc=true
 enabled=PackedStringArray("res://addons/terrain_3d/plugin.cfg", "res://addons/sky_3d/plugin.cfg", "res://addons/multimesh_scatter/plugin.cfg")
 
 [shader_globals]
+
+kit_field_map={
+"type": "sampler2D",
+"value": ""
+}
+kit_field_vel={
+"type": "sampler2D",
+"value": ""
+}
+kit_field_rect={
+"type": "vec4",
+"value": Vector4(0, 0, 64, 0)
+}
 
 view_fade={
 "type": "vec2",
