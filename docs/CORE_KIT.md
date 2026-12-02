@@ -61,3 +61,40 @@ B = жар), окно `kit_field_rect` (x0, z0, размер, вкл). 256² н�
 4. Эффекты поверхностей → `assets/data/kit/ground_fx.json` (пресеты частиц, цвета).
 5. Материалы предметов → `assets/data/materials.json`.
 Код ядра не меняется.
+
+## AmbientLife — «живность рядом» (агент R, v5.3)
+
+`scripts/core/kit/ambient_life.gd` (автозагрузка `AmbientLife`), данные `assets/data/ambient_life.json`,
+мир — только через `scripts/core/kit/ambient_env.gd` (`AmbientEnv`: час, дождь, ветер, зона, земля, актёры;
+`AmbientEnv.override` — подмена для тестов/полигона). Рисуется одним MultiMesh на тип
+(`shaders/kit/ambient_insect.gdshader`: точка-билборд / объёмное тельце / бабочка с крыльями на шарнире).
+
+**Типы роёв** (поведение задаётся полем `behaviour`, всё остальное — данными):
+
+| behaviour | trigger | Что делает | Пример в «Островах» |
+|---|---|---|---|
+| `hop_burst` | `step` | 1–2 прыжка от шагающего по дуге, прячутся в траве | кузнечики |
+| `rise_burst` | `step` | столбик поднимается и рассеивается | мошкара |
+| `flutter` | `ambient` | перелетают между «цветами», садятся; садятся на долго стоящего персонажа и улетают, когда он двинется, рядом пробежали или выстрел | бабочки |
+| `glow_drift` | `ambient` | дрейфуют, мигают, разлетаются от проходящего и гаснут | светлячки |
+| `orbit` | `attract` | кружат вокруг цели: раненый (здоровье ниже доли / недавно ранен), грязный (`meta dirt` или свойство `dirt`), окровавленный (`meta blood`), любой узел группы `fly_attractor` (`meta flies`, `flies_h`) | мухи |
+
+Поля типа: `zones` (имена зон мира; пусто — любая суша), `hours` [с, до] (через полночь — [19, 5]),
+`max_rain`, `max_wind`, `colors`, `size`, `mesh` (`dot` / `dot_wing` / `hopper` / `butterfly`), `pool`,
+плюс параметры поведения (`per_step`, `chance`, `count`, `spawn_radius`, `flee_radius`, `scared_by_shots`…).
+Новый сеттинг (тайга: комары, мотыльки, слепни) — новые строки в JSON, код не меняется.
+
+**Шаги** определяются сами по актёрам (`characters`, `animals`, или `InteractionField.actors_near`, если
+появится); можно звать `AmbientLife.on_step(pos, speed, vel)` из своего кода. Выстрелы приходят из
+`Perception` (сигнал `stimulus`, вид `shot`); вручную — `AmbientLife.scare(pos, r)`. Точки посадки: узлы
+группы `ambient_perch` (если есть), иначе случайная точка над растительностью своей зоны.
+
+**Пружина опоры** — `AmbientLife.perch_kick(pos, mass, perch_type, landing)`; срабатывает сама, когда
+у существа из группы `animals` свойство `state` меняется на/с `&"perch"` выше `min_height` над землёй
+(`meta mass`, `meta perch_type` — по желанию). Типы опор в `perch_types`: `branch`, `frond`, `leaf`,
+`rock` (без пружины). CPU считает затухающую пружину и пишет `perch_spring_a/b` (точка, радиус) и
+`perch_spring_da/db` (смещение) — любой шейдер растительности: `#include "res://shaders/kit/perch_spring.gdshaderinc"`,
+`perch_spring(world_pos, base)`; уже подключено в `tree_bend.gdshaderinc` (деревья, пальмы, паки растений).
+
+`AmbientLife.density` — множитель плотности (пресеты графики), `AmbientLife.force[id] = true` — тип активен
+независимо от часов/погоды/зоны (полигон). Тест: `tests/test_v53_ambient.gd`.

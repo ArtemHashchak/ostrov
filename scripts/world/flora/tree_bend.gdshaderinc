@@ -1,4 +1,5 @@
 #include "res://shaders/wind_field.gdshaderinc"
+#include "res://shaders/kit/perch_spring.gdshaderinc"
 // v5: после шторма пальмы ещё несколько часов стоят наклонёнными по ветру (тает с мутью моря)
 global uniform float storm_after;
 // Изгиб дерева ветром (CONTRACT_WEATHER): общий для коры, кокосов и листвы, поэтому
@@ -21,6 +22,8 @@ vec3 tree_bend_local(vec3 v, mat4 model, float t, vec2 wdir, float storm, float 
 	float d = k * y * y * (lean + sway * (0.15 + storm) * gf) * gate;
 	d = min(d, y * 0.38);
 	vec3 bw = vec3(wdir.x * d, -d * d / max(2.0 * y, 0.5), wdir.y * d);
+	// набор: крона прогибается, когда на ветку садится/с неё взлетает существо (AmbientLife.perch)
+	bw += perch_spring((model * vec4(v, 1.0)).xyz, o);
 	vec3 bl = transpose(mat3(model)) * bw;
 	float sc2 = max(dot(model[0].xyz, model[0].xyz), 1e-4);
 	return bl / sc2;

@@ -24,6 +24,7 @@ ShowBus="*res://scripts/mech/show_bus.gd"
 Perception="*res://scripts/mech/perception.gd"
 Wounds="*res://scripts/fauna/wounds.gd"
 InteractionField="*res://scripts/core/kit/interaction_field.gd"
+AmbientLife="*res://scripts/core/kit/ambient_life.gd"
 
 [display]
 
@@ -149,6 +150,22 @@ plant_push_b={
 "value": Vector4(0, 0, 0, 0)
 }
 plant_push_c={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+perch_spring_a={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+perch_spring_b={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+perch_spring_da={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+perch_spring_db={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
 }

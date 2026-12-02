@@ -1,0 +1,66 @@
+{
+ "_doc": "Набор «Живность рядом» (docs/CORE_KIT.md, раздел AmbientLife). Типы — общие для любого сеттинга: меняются только зоны, цвета и модели. behaviour: hop_burst | rise_burst | flutter | glow_drift | orbit. trigger: step (шаг актёра), ambient (живут вокруг камеры), attract (кружат вокруг цели). zones: имена зон мира (пусто — везде, кроме воды). hours: [с, до] (через полночь — [19, 5]). Все размеры в метрах, скорости в м/с.",
+ "swarms": {
+  "grasshopper": {
+   "name": "Кузнечики",
+   "behaviour": "hop_burst", "trigger": "step",
+   "zones": ["grass", "dunes", "palm_belt", "lowland_forest", "forest_edge", "meadow", "savanna", "field"],
+   "hours": [7.0, 19.0], "max_rain": 0.35, "max_wind": 9.0,
+   "per_step": [0, 2], "chance": 0.55, "radius": [0.3, 1.4],
+   "pool": 48, "life": [1.6, 2.6], "hops": [1, 2],
+   "hop_v": [1.8, 2.6], "hop_h": [0.6, 1.4],
+   "size": 0.045, "colors": ["#6f8a2c", "#8a8a3a", "#5d7a26", "#9a7a3a"],
+   "mesh": "hopper", "flee_radius": 0.0
+  },
+  "midges": {
+   "name": "Мошкара",
+   "behaviour": "rise_burst", "trigger": "step",
+   "zones": ["grass", "palm_belt", "lowland_forest", "forest_edge", "jungle", "mangrove", "meadow", "field", "swamp"],
+   "hours": [5.5, 21.0], "max_rain": 0.25, "max_wind": 6.0,
+   "per_step": [3, 8], "chance": 0.45, "radius": [0.1, 0.9],
+   "pool": 192, "life": [2.2, 3.6], "rise": [0.5, 1.6], "swirl": 0.55,
+   "size": 0.012, "colors": ["#1c1c18", "#2a2620"],
+   "mesh": "dot", "flee_radius": 0.0
+  },
+  "butterfly": {
+   "name": "Бабочки",
+   "behaviour": "flutter", "trigger": "ambient",
+   "zones": ["forest_edge", "palm_belt", "lowland_forest", "meadow", "jungle", "grass", "beach_back", "field"],
+   "hours": [8.0, 17.5], "max_rain": 0.1, "max_wind": 7.0,
+   "count": [4, 10], "spawn_radius": [6.0, 24.0], "pool": 24,
+   "speed": [0.9, 1.6], "rest": [3.0, 9.0], "land_chance": 0.6,
+   "land_on_still_actor": {"after_s": 7.0, "radius": 7.0, "chance": 0.5, "leave_speed": 0.35},
+   "size": 0.07, "colors": ["#f2a20c", "#2a6fd6", "#f6f2e8", "#d8412f", "#f4d22a", "#1f1f1f"],
+   "mesh": "butterfly", "wing_hz": [6.0, 9.0], "flee_radius": 1.6, "scared_by_shots": 35.0
+  },
+  "firefly": {
+   "name": "Светлячки",
+   "behaviour": "glow_drift", "trigger": "ambient",
+   "zones": ["jungle", "mangrove", "forest_edge", "lowland_forest", "swamp", "palm_belt"],
+   "hours": [19.3, 5.0], "max_rain": 0.15, "max_wind": 5.0,
+   "count": [30, 70], "spawn_radius": [2.0, 22.0], "pool": 160,
+   "speed": [0.15, 0.4], "height": [0.3, 2.6],
+   "size": 0.016, "colors": ["#c8ff5a", "#e6ff7a"],
+   "mesh": "dot", "glow": 6.0, "blink_hz": [0.25, 0.9],
+   "flee_radius": 2.6, "flee_speed": 2.2, "calm_s": 4.0, "scared_by_shots": 25.0
+  },
+  "flies": {
+   "name": "Мухи",
+   "behaviour": "orbit", "trigger": "attract",
+   "zones": [],
+   "hours": [6.0, 20.0], "max_rain": 0.5, "max_wind": 8.0,
+   "per_target": [3, 9], "pool": 72, "orbit_r": [0.25, 0.7], "speed": [1.4, 2.6],
+   "size": 0.012, "colors": ["#141414", "#202a20"],
+   "mesh": "dot_wing", "wing_hz": [180.0, 220.0], "flee_radius": 0.0,
+   "attract": {"wound_hp_frac": 0.75, "bleed_s": 90.0, "dirt": 0.35, "blood": 0.2, "head_h": 1.6}
+  }
+ },
+ "perch_types": {
+  "_doc": "Пружина опоры, когда на неё садится/с неё взлетает существо. amp — смещение на кг массы (м), hz — частота, damp — затухание (1/с), radius — какая часть кроны/куста качается (м). rock — без пружины.",
+  "branch": {"amp_per_kg": 0.09, "amp_max": 0.22, "hz": 2.6, "damp": 2.2, "radius": 1.8},
+  "frond":  {"amp_per_kg": 0.14, "amp_max": 0.3,  "hz": 1.9, "damp": 1.8, "radius": 2.4},
+  "leaf":   {"amp_per_kg": 0.3,  "amp_max": 0.12, "hz": 4.5, "damp": 3.5, "radius": 0.6},
+  "rock":   {"amp_per_kg": 0.0,  "amp_max": 0.0,  "hz": 0.0, "damp": 0.0, "radius": 0.0}
+ },
+ "perch_detect": {"min_height": 1.2, "frond_height": 6.0, "default_mass": 0.4, "takeoff_k": 0.8, "land_k": 1.0}
+}
