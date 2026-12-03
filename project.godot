@@ -24,6 +24,7 @@ ShowBus="*res://scripts/mech/show_bus.gd"
 Perception="*res://scripts/mech/perception.gd"
 Wounds="*res://scripts/fauna/wounds.gd"
 InteractionField="*res://scripts/core/kit/interaction_field.gd"
+GroundFx="*res://scripts/core/kit/ground_fx.gd"
 AmbientLife="*res://scripts/core/kit/ambient_life.gd"
 
 [display]

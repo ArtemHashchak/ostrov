@@ -52,6 +52,11 @@ static func dress(node: Node, scene_path: String) -> void:
 	var shape := scene_path.get_file().get_basename()
 	var m := material(shape)
 	_apply(node, m)
+	# v5.3: моховой камень — свой тип поверхности (сдир мха под ногой, тише шаги)
+	var mo := float((LOOK.get(shape, LOOK["boulder_round"]) as Array)[1])
+	if mo >= 0.25:
+		node.set_meta(&"surface", "moss_rock")
+		node.set_meta(&"moss", mo)
 
 static func _apply(n: Node, m: Material) -> void:
 	if n is MeshInstance3D:

@@ -47,6 +47,9 @@ const WIND_PER_S := 1.0 / 240.0     # сильный ветер заметает
 
 ## Приземление на песок: точка (y не задан) и сила — для частиц брызг песка.
 signal land_spray(pos: Vector3, strength: float)
+## v5.3: каждый шаг любого ходока на любой поверхности (ядро конструктора — GroundFx, звук, грязь):
+## pos — мир (у земли), dir — направление (x, z), speed — м/с, who — ходок.
+signal stepped(pos: Vector3, dir: Vector2, speed: float, who: Node3D)
 
 var enabled := true
 ## Окно, в котором карта нарисована последний раз (должно совпадать с origin — иначе следы «прыгают»).
@@ -110,7 +113,7 @@ func walk_line(species: StringName, a: Vector3, b: Vector3, scale := 1.0) -> voi
 
 ## Вмятина от предмета (посылка, бревно, упавший кокос): pos — мир, radius — м, strength 0..1.
 func dent(pos: Vector3, radius: float, strength := 1.0) -> void:
-	if _world and not _is_sand(Vector2(pos.x, pos.z)):
+	if _world and _deform(Vector2(pos.x, pos.z)) <= 0.02:
 		return
 	_add(Vector2(pos.x, pos.z), Vector2(0, -1), 0, strength, radius * 2.0, DENT, radius * 2.0)
 
@@ -122,13 +125,13 @@ func drag_mark(a: Vector3, b: Vector3, width: float, strength := 0.8) -> void:
 		var t0 := float(i) / n
 		var t1 := float(i + 1) / n
 		var q := Vector2(a.x, a.z) + d * ((t0 + t1) * 0.5)
-		if _world and not _is_sand(q):
+		if _world and _deform(q) <= 0.02:
 			continue
 		_add(q, d, 0, strength, width, DRAG, d.length() / n + width)
 
 ## v5.2: отпечаток тела на песке: pos — центр (таз), dir — куда смотрит голова.
 func body_imprint(pos: Vector3, dir: Vector2, strength := 0.9) -> void:
-	if _world and not _is_sand(Vector2(pos.x, pos.z)):
+	if _world and _deform(Vector2(pos.x, pos.z)) <= 0.02:
 		return
 	var dd := dir.normalized() if dir.length_squared() > 1e-6 else Vector2(0, -1)
 	# центр штампа сдвинут к груди (таз — u=−0.15 в штампе высотой 1.9 м)
@@ -200,6 +203,27 @@ func _recenter(force: bool) -> void:
 			keep.append(p)
 	prints = keep
 
+## v5.3 (ядро конструктора): тип грунта в точке и глубина следа на нём (таблица surfaces: track).
+## Следы — на любом мягком типе (песок, грязь, земля, подстилка, пепел…), не только на пляже.
+func _surface(p: Vector2) -> StringName:
+	if _world == null:
+		return &"sand"
+	if _world.has_method(&"zone_at") or _world.has_method(&"biome_at"):
+		return Surfaces.ground_at(p.x, p.y, _world)
+	return &"sand"
+
+func _deform(p: Vector2) -> float:
+	if _world == null:
+		return 1.0
+	var s := _surface(p)
+	var t := Surfaces.track_of(s)
+	if t <= 0.0 and _is_sand(p):     # старые миры без таблицы зон
+		return 1.0
+	return t
+
+static func _sandy(s: StringName) -> bool:
+	return s == &"sand" or s == &"wet_sand" or s == &"ash"
+
 func _is_sand(p: Vector2) -> bool:
 	if not _world.has_method("biome_at"):
 		return false
@@ -238,7 +262,7 @@ func _track_walkers() -> void:
 		# v5.2: погиб/упал на песке — отпечаток тела (один раз)
 		if not animal and n.has_method(&"is_dead"):
 			var dead_now := bool(n.call(&"is_dead"))
-			if dead_now and not bool(w.get("body", false)) and _is_sand(p):
+			if dead_now and not bool(w.get("body", false)) and _deform(p) > 0.02:
 				var fwd := Vector2(0, -1).rotated(-float((n as Node3D).global_rotation.y))
 				body_imprint(g3, fwd, 0.9)
 			w["body"] = dead_now
@@ -250,7 +274,7 @@ func _track_walkers() -> void:
 			if gr != null:
 				sc = lerpf(0.5, 1.0, clampf((float(gr) - 0.45) / 0.55, 0.0, 1.0))
 		var swimming = n.get("swimming")
-		var on_sand: bool = swimming != true and _is_sand(p)
+		var on_sand: bool = swimming != true and _deform(p) > 0.02
 		# в воздухе следов нет; отталкивание и приземление — отдельные пары отпечатков
 		var grounded := true
 		if n.has_method(&"is_on_floor"):
@@ -299,6 +323,12 @@ func _track_walkers() -> void:
 			stride = lerpf(stride, RUN_STRIDE, run)
 		if d.length() < stride:
 			continue
+		stepped.emit(Vector3(p.x, g3.y, p.y), d, hv.length(), n as Node3D)
+		# v5.3 [20]: стоит на объекте с поверхностью «scrape» (моховой камень) — светлый сдир под ногой
+		if not on_sand and n is CharacterBody3D:
+			var fs := _floor_surface(n as CharacterBody3D)
+			if fs != &"" and float(Surfaces.fx(fs).get("scrape", 0.0)) > 0.0:
+				_add(p, d, int(w.side), 0.6 * float(Surfaces.fx(fs).scrape), float(g.size) * sc * 1.3, DENT, 0.0, fs)
 		if on_sand:
 			if run > 0.5:
 				var dir2 := d.normalized()
@@ -370,6 +400,9 @@ func _jump_pair(p: Vector2, dir: Vector2, type: int, strength: float) -> void:
 func _spray(p: Vector2, dir: Vector2, strength: float) -> void:
 	if _world == null:
 		return
+	# v5.3: веер песчинок — только на сыпучем (песок, пепел); грязь брызгает в GroundFx
+	if (_world.has_method(&"zone_at") or _world.has_method(&"biome_at")) and not _sandy(_surface(p)) and not _is_sand(p):
+		return
 	var y := float(_world.height_at(p.x, p.y))
 	var e := CPUParticles3D.new()
 	e.one_shot = true
@@ -407,11 +440,40 @@ func _spray(p: Vector2, dir: Vector2, strength: float) -> void:
 	e.emitting = true
 	e.finished.connect(e.queue_free)
 
-func _add(p: Vector2, dir: Vector2, side: int, strength: float, size: float, type: int, length: float) -> void:
+## Тип поверхности, на которой стоит тело (meta "surface" коллайдера пола), или &"".
+static func _floor_surface(b: CharacterBody3D) -> StringName:
+	if not b.is_on_floor():
+		return &""
+	for i in b.get_slide_collision_count():
+		var c := b.get_slide_collision(i)
+		if c.get_normal().y < 0.6:
+			continue
+		var cur := c.get_collider() as Node
+		for k in 6:
+			if cur == null:
+				break
+			if cur.has_meta(&"surface"):
+				return StringName(cur.get_meta(&"surface"))
+			cur = cur.get_parent()
+	return &""
+
+func _add(p: Vector2, dir: Vector2, side: int, strength: float, size: float, type: int, length: float, force_surf: StringName = &"") -> void:
 	if dir.length_squared() < 1e-6:
 		dir = Vector2(0, -1)
 	dir = dir.normalized()
-	prints.append([p.x, p.y, dir.x, dir.y, side, size, clampf(strength, 0.0, 1.0), type, length if length > 0.0 else size])
+	var surf := force_surf if force_surf != &"" else (_surface(p) if _world else &"sand")
+	var tk := Surfaces.track_of(surf) if _world else 1.0
+	if force_surf != &"":
+		tk = 1.0                      # «скребок» по объекту: сила уже задана вызывающим
+	elif tk <= 0.0:
+		tk = 1.0 if (_world == null or _is_sand(p)) else 0.0
+	# мягкие подстилки (трава, лес) дают слабый отпечаток; грязь — глубже песка (обрезка 1.0)
+	strength *= clampf(tk, 0.0, 1.0) if tk < 1.0 else 1.0
+	if strength <= 0.01:
+		return
+	# [9] тип грунта, [10] возраст (с), [11] вода в отпечатке 0..1
+	prints.append([p.x, p.y, dir.x, dir.y, side, size, clampf(strength, 0.0, 1.0), type, length if length > 0.0 else size,
+		surf, 0.0, 0.0])
 	if prints.size() > MAX_PRINTS:
 		prints.remove_at(0)
 	stamps_total += 1
@@ -436,7 +498,22 @@ func _decay(dt: float) -> void:
 		var run_up := wl + 0.3
 		if _world.has_method("wave_height"):
 			run_up = maxf(run_up, float(_world.wave_height(x, z)) + 0.2)
-		var s := float(p[6]) - (WASH_PER_S * dt if h < run_up else dry)
+		var fxd: Dictionary = Surfaces.fx(StringName(p[9])) if p.size() > 11 else {}
+		var fade_k := float(fxd.get("fade", 1.0))
+		# ветер заметает только сухой песок/пепел
+		# дождь размывает рыхлый песок; на грязи/земле/подстилке след держится и наполняется водой
+		var dry_k := dry if p.size() <= 11 or _sandy(StringName(p[9])) else (FADE_PER_S + RAIN_PER_S * 0.2 * rain) * dt
+		var s := float(p[6]) - (WASH_PER_S * dt if h < run_up else dry_k * fade_k)
+		if p.size() > 11:
+			p[10] = float(p[10]) + dt
+			# вода: грязь сама сочится в лунку; в дождь — любые глубокие следы/борозды; без дождя сохнет
+			var fill := float(p[11])
+			var depth := float(p[6])
+			var cap := clampf(depth * 0.95, 0.0, 0.9)
+			fill += (float(fxd.get("fill_water", 0.0)) / 50.0 + float(fxd.get("fill_rain", 0.0)) * rain / 25.0) * dt
+			if rain < 0.05 and float(fxd.get("fill_water", 0.0)) <= 0.0:
+				fill -= dt / 240.0
+			p[11] = clampf(minf(fill, cap), 0.0, 1.0)
 		if s > 0.01:
 			p[6] = s
 			keep.append(p)
@@ -460,8 +537,19 @@ func _on_draw() -> void:
 		var wpx := float(p[5]) / px
 		var lpx := float(p[8]) / px
 		var s := float(p[6])
+		var rim := s
+		var fill := 0.0
+		if p.size() > 11:
+			# v5.3: осыпание — края мягчеют и сползают внутрь (сухой песок за минуты), лунка мельчает
+			var cr := float(Surfaces.fx(StringName(p[9])).get("crumble", 0.0))
+			var c_k := clampf(float(p[10]) * cr / 180.0, 0.0, 1.0)
+			rim = s * (1.0 - 0.95 * c_k)
+			s *= 1.0 - 0.5 * c_k
+			wpx *= 1.0 + 0.3 * c_k
+			lpx *= 1.0 + 0.18 * c_k
+			fill = float(p[11])
 		_canvas.draw_set_transform(c, ang, Vector2(mirror, 1.0))
-		_canvas.draw_texture_rect(_stamps[int(p[7])], Rect2(-wpx * 0.5, -lpx * 0.5, wpx, lpx), false, Color(s, s, 1.0, 1.0))
+		_canvas.draw_texture_rect(_stamps[int(p[7])], Rect2(-wpx * 0.5, -lpx * 0.5, wpx, lpx), false, Color(s, rim, fill, 1.0))
 	_canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 # ------------------------------------------------------------------ штампы
@@ -600,5 +688,5 @@ func _build_stamps() -> void:
 					var dl := _shape(DRAG, 0.0, vv2)
 					a = smoothstep(1.0, 0.45, absf(uu2)) * clampf(maxf(dl, rim) * 5.0, 0.0, 1.0)
 					d = dl
-				out.set_pixel(x, y, Color(d, rim, 0.0, a))
+				out.set_pixel(x, y, Color(d, rim, smoothstep(0.15, 0.6, d), a))
 		_stamps.append(ImageTexture.create_from_image(out))

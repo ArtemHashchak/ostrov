@@ -80,3 +80,75 @@ func loud_at(pos: Vector3) -> float:
 
 func track_at(pos: Vector3) -> float:
 	return float(props(at(pos)).get("track", 0.5))
+
+# ---------------------------------------------------------------- v5.3 (ядро конструктора)
+## Тип поверхности грунта в точке (x, z) только по зоне мира и рельефу — без луча (дёшево, для многих
+## ходоков/эффектов). Песок у воды — wet_sand; песок/пепел на склоне остаётся песком (сползает, см. fx).
+func ground_at(x: float, z: float, world: Node = null) -> StringName:
+	var w: Node = world if world else BuildEnv.world()
+	if w == null:
+		return &"dirt"
+	var wl := float(w.call(&"water_level")) if w.has_method(&"water_level") else BuildEnv.water_level()
+	var h := float(w.call(&"height_at", x, z)) if w.has_method(&"height_at") else 0.0
+	if h < wl - 0.05:
+		# кромка прибоя (чуть ниже среднего уровня) — мокрый песок: там следы видны лучше всего
+		return &"wet_sand" if h > wl - 0.4 and h < 1.0 and _sandy_zone(w, x, z) else &"shallow_water"
+	var zone: StringName = &""
+	if w.has_method(&"zone_at"):
+		zone = w.call(&"zone_at", x, z)
+	elif w.has_method(&"biome_at"):
+		zone = w.call(&"biome_at", x, z)
+	var map: Dictionary = DataTables.get_value("surfaces", "zone_to_surface", {})
+	var sid := StringName(map.get(String(zone), "dirt"))
+	if (sid == &"stone" or sid == &"gravel") and w.has_method(&"normal_at"):
+		var n: Vector3 = w.call(&"normal_at", x, z)
+		# пологая каменистая земля — щебень (камешки катятся), круча — скала
+		sid = &"gravel" if n.y > 0.82 else &"stone"
+	# выше «верха песка» рельеф рисует траву (terrain: sand_top..grass_start) — и ведёт себя как трава
+	if sid == &"sand" and h > _grass_line(w):
+		sid = &"grass"
+	if sid == &"sand" and h < wl + 0.55:
+		sid = &"wet_sand"
+	if (sid == &"sand" or sid == &"dirt") and w.has_method(&"wetness") and float(w.call(&"wetness")) > 0.6:
+		sid = &"wet_sand" if sid == &"sand" else &"mud"
+	return sid
+
+## Мелочи поверхности (fx) из таблицы: crumble, lighten, fill_water, fill_rain, splash, dirt, sink, fade,
+## dust, trickle_slope, pebbles, scrape (+ цвета). Нет записи — пустой словарь.
+func fx(id: StringName) -> Dictionary:
+	return props(id).get("fx", {})
+
+## Глубина следа (track) для типа: 0 — следов нет.
+func track_of(id: StringName) -> float:
+	return float(props(id).get("track", 0.0))
+
+var _gl_world := 0
+var _gl := INF
+## Высота, выше которой песчаная зона на вид — трава (середина перехода в шейдере рельефа).
+func _grass_line(w: Node) -> float:
+	var id := w.get_instance_id()
+	if id != _gl_world:
+		_gl_world = id
+		_gl = INF
+		var m = w.get(&"terrain_material")
+		if m is ShaderMaterial:
+			var a = _param(m, &"sand_top")
+			var b = _param(m, &"grass_start")
+			if a != null and b != null:
+				_gl = (float(a) + float(b)) * 0.5
+	return _gl
+
+## Параметр материала или значение по умолчанию из шейдера (незаданные get_shader_parameter даёт null).
+static func _param(m: ShaderMaterial, n: StringName) -> Variant:
+	var v = m.get_shader_parameter(n)
+	if v == null and m.shader:
+		v = RenderingServer.shader_get_parameter_default(m.shader.get_rid(), n)
+	return v
+
+static func _sandy_zone(w: Node, x: float, z: float) -> bool:
+	var zone: StringName = &""
+	if w.has_method(&"zone_at"):
+		zone = w.call(&"zone_at", x, z)
+	elif w.has_method(&"biome_at"):
+		zone = w.call(&"biome_at", x, z)
+	return zone in [&"beach", &"water", &"shallows", &"dunes", &"palm_belt", &"reef_flat", &"lagoon"]

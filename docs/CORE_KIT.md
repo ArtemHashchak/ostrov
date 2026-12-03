@@ -29,6 +29,7 @@
 | **GroundFx** | `scripts/core/kit/ground_fx.gd`, `assets/data/kit/ground_fx.json` | Мелочи поверхности по типам: пыль, грязь, ручейки песка, катящиеся камешки, норки. |
 | **Wounds / DamageMask** | `scripts/fauna/wounds.gd`, `damage_mask.gd` | Раны и кровь на любой коже по UV. |
 | **Каталог ассетов** | `scripts/core/asset_catalog.gd`, `assets/catalog/*.json` | Все модели с зонами, размерами, классом коллизии, хитбоксом. |
+| **WaterKit** (водные мелочи) | `scripts/core/kit/water/water_kit.gd` (+ `water_fx_pool.gd`, `water_critters.gd`), шейдеры `shaders/kit/water/*`, данные `assets/data/kit/water.json` | По ТИПАМ водоёмов (ocean, lagoon, tide_pool, mangrove, pond, puddle, river) и классам размера (tiny…huge): всплески, блинчики, пузыри (выдох, дно, шаги), мокрые пятна капель, капли с листьев, мальки/водомерки, отражения на глади. |
 | **WindFx / погода** | `scripts/world/weather/*`, глобальные `wind_*`, `weather_*` | Единый ветер и погода для всех шейдеров. |
 
 ## InteractionField — API
@@ -54,12 +55,36 @@ float heat = kit_field_heat(wpos.xz);
 Текстуры: `kit_field_map` (RGB = нажим, примятость, вода) и `kit_field_vel` (RG = скорость 0.5 + v/8,
 B = жар), окно `kit_field_rect` (x0, z0, размер, вкл). 256² на 64 м — ~25 см на пиксель.
 
+## WaterKit — API
+
+```gdscript
+WaterKit.type_at(pos) -> StringName          # тип водоёма по зоне мира (zone_to_type), &"" — суша
+WaterKit.splash(pos, size_m, speed := 3.0, source := null) -> StringName   # класс; кольца (WaterWakes),
+        # корона капель, столб, пузыри, штамп поля "splash", шум Perception, испуг мальков
+WaterKit.bubbles(pos, n, size_min, size_max, spread)   # всплывают, лопаются у поверхности
+WaterKit.droplets(pos, n, speed, up, col, spot, spread, size)   # на суше оставляют мокрые пятна
+WaterKit.wet_spot(pos, size, nrm)            # тёмное пятно капли, сохнет (солнце быстрее, в дождь нет)
+WaterKit.skim_bounce(vel, item, calm) -> {skip, vel}   # физика блинчика (чистая функция)
+WaterKit.leaf_touch(pos, radius, wet := -1)  # касание мокрой листвы → капли (сырость из погоды/росы)
+WaterKit.scare(pos, radius)                  # мальки/водомерки разбегаются
+```
+Сам следит: узлы групп `watch_groups` (pickups, supply_crates, characters, animals, water_entry…) — вход
+в воду сверху → всплеск по габариту (или `meta water_size` / `water_size_class`); персонажи у камеры —
+капли-пятна с мокрого тела (`meta wetness` от WetBody), пузыри выдоха (`is_underwater()` или голова
+под водой), пузырьки из песка от шагов на мелководье, капли с листьев по `world.vegetation_drag`.
+Снаряды (`CombatProjectile`) при входе в воду зовут `on_projectile_water` — плоский предмет на глади
+прыгает. Бросок любого лёгкого предмета — удержать «Выбросить» (G) дольше `throw.hold_s`.
+Отражения: `water_ssr_steps` (глобальный параметр) — экранные отражения прозрачной воды в
+ocean.gdshader, шаги по пресету графики (`reflect_steps`); лужи/мокрый камень — SSR окружения на
+Высоком/Ультра. Новый водоём (река, болото, бассейн) — строка в `types` и `zone_to_type`.
+
 ## Как подключить новый сеттинг
 1. Модели → `assets/catalog/<сеттинг>_*.json` (категория, зоны, размер, collision, hitbox).
 2. Поверхности → строки в `assets/data/surfaces.json` (`surfaces`, `zone_to_surface`, `fx`).
 3. Виды штампов поля, если нужны новые (снег, болото) → `assets/data/kit/interaction_kinds.json`.
 4. Эффекты поверхностей → `assets/data/kit/ground_fx.json` (пресеты частиц, цвета).
 5. Материалы предметов → `assets/data/materials.json`.
+6. Водоёмы, классы всплесков, мелкие обитатели, блинчики → `assets/data/kit/water.json`.
 Код ядра не меняется.
 
 ## AmbientLife — «живность рядом» (агент R, v5.3)
@@ -98,3 +123,24 @@ B = жар), окно `kit_field_rect` (x0, z0, размер, вкл). 256² н�
 
 `AmbientLife.density` — множитель плотности (пресеты графики), `AmbientLife.force[id] = true` — тип активен
 независимо от часов/погоды/зоны (полигон). Тест: `tests/test_v53_ambient.gd`.
+
+## Грунт как типы поверхностей (v5.3, агент P)
+
+Один путь для всех миров: **зона мира → тип поверхности → `fx` → поведение**. Зона→тип — `surfaces.json/zone_to_surface`; `Surfaces.ground_at(x, z)` уточняет по рельефу (кромка воды → `wet_sand`, пологая каменистая → `gravel`, круча → `stone`, сырость > 0,6 → `wet_sand`/`mud`). Объекты задают тип сами: `node.set_meta(&"surface", "moss_rock")` (так делает `UserRocks.dress` для замшелых камней).
+
+Ключи `fx` (все необязательны; новый тип = новая запись, кода нет):
+
+| ключ | кто читает | что делает |
+|---|---|---|
+| `crumble` | SandTracks | края отпечатка осыпаются за ~3 мин (×значение), след мягчеет |
+| `lighten` | рельеф (поле `kit_field`) | мокрый песок светлеет вокруг стопы (вода отжата) |
+| `fill_water`, `fill_rain` | SandTracks → канал B карты следов | вода сочится в след (грязь) / набирается в дождь; без дождя высыхает |
+| `fade` | SandTracks | множитель скорости исчезновения (мох отрастает медленно: 0.2) |
+| `splash`, `splash_color`, `dirt` | GroundFx | брызги из-под шага; meta `dirt` 0..1 на теле → грязные ноги (оверлей), смывается водой/дождём |
+| `sink` | данные для контроллеров | насколько нога проваливается (м) |
+| `dust`, `dust_color` | GroundFx | облачко пыли при беге (≥ `puffs.dust.min_speed`), только сухо |
+| `trickle_slope`, `trickle_color` | GroundFx | на склоне круче значения (горизонт. часть нормали) песок стекает из-под шага |
+| `pebbles`, `pebble_slope`, `pebble_color` | GroundFx | камешки катятся вниз по склону (пул MultiMesh, CPU по `height_at/normal_at`) |
+| `scrape` | SandTracks + шейдер камня | шаг по объекту этого типа пишет «сдир» в карту следов; `user_rock.gdshader` снимает мох там |
+
+**GroundFx** (`scripts/core/kit/ground_fx.gd`, autoload, данные `assets/data/kit/ground_fx.json`): слушает `SandTracks.stepped(pos, dir, speed, who)`. API: `puff(kind, pos, vel, color, strength)`, `roll(pos, dir, count, &"pebble"|&"grain", color)`, `burrows_near(pos, r, type="")`, `dirt_of(node)`, `decor_types()`. Наземный декор `decor.<тип>` (норка краба — лишь пример: любое роющее существо = запись с `surfaces`, `cell`, `chance`, размерами лунки и шариков) раскладывается детерминированно хэшем клетки вокруг камеры — хранить нечего, у всех одинаково. Бюджет: 3×4 эмиттера CPUParticles3D, 1 MultiMesh катящихся (64), 2 MultiMesh на тип декора.

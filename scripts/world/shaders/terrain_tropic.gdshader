@@ -71,6 +71,7 @@ float track_f(vec2 p) {            // «глубина» поля следов: 
 	return m.r - m.g * RIM_H;
 }
 
+#include "res://shaders/kit/interaction_field.gdshaderinc"
 varying vec3 wpos;
 varying vec3 wnrm;
 varying vec3 biome;
@@ -175,13 +176,23 @@ void fragment() {
 	vec2 tuv = vec2(-1.0);
 	vec2 tg = vec2(0.0);  // градиент поля следов (для нормали)
 	vec2 sp = wpos.xz;    // точка песка, видимая через параллакс лунки
-	if (use_beach_sand > 0.5 && sand_tracks_rect.w > 0.5) {
+	float tfill = 0.0;    // v5.3: вода в отпечатке/борозде 0..1 (грязь, дождь)
+	float thalo = 0.0;    // v5.3: ореол вокруг отпечатка (мокрый песок светлеет — вода отжата)
+	// v5.3 (ядро конструктора): следы на любом мягком грунте (грязь, земля, подстилка, мох), не только на пляже
+	if (sand_tracks_rect.w > 0.5) {
 		tuv = (wpos.xz - sand_tracks_rect.xy) / sand_tracks_rect.z;
 		if (all(greaterThan(tuv, vec2(0.01))) && all(lessThan(tuv, vec2(0.99)))) {
 			// луч от камеры уходит в лунку: смещение tuv на единицу глубины
 			vec3 wv = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
 			vec2 dxz = -wv.xz / max(wv.y, 0.18) * (TRACK_DEPTH / sand_tracks_rect.z);
 			float pre = abs(track_f(tuv)) + abs(track_f(tuv + dxz)) + abs(track_f(tuv + dxz * 0.5));
+			if (h < water_level + 1.0) {
+				// 4 отвода по 6 см: рядом есть лунка → ореол (только у воды — там бывает мокрый песок)
+				float o = 0.06 / sand_tracks_rect.z;
+				float hm = max(max(texture(sand_tracks_map, tuv + vec2(o, 0.0)).r, texture(sand_tracks_map, tuv - vec2(o, 0.0)).r),
+						max(texture(sand_tracks_map, tuv + vec2(0.0, o)).r, texture(sand_tracks_map, tuv - vec2(0.0, o)).r));
+				thalo = smoothstep(0.04, 0.35, hm);
+			}
 			if (pre > 0.002) {
 				// POM: 14 шагов от верха валика вниз, потом линейное уточнение
 				float t = -RIM_H;
@@ -199,9 +210,10 @@ void fragment() {
 				float tt = mix(pt, t, clamp((pf - pt) / max(den, 1e-4), 0.0, 1.0));
 				tuv += dxz * tt;
 				sp = wpos.xz + dxz * tt * sand_tracks_rect.z;
-				vec2 m = texture(sand_tracks_map, tuv).rg;
+				vec3 m = texture(sand_tracks_map, tuv).rgb;
 				tr = m.r;
 				trim = m.g;
+				tfill = m.b;
 				float e = 1.5 / 2048.0;
 				tg = vec2(track_f(tuv + vec2(e, 0.0)) - track_f(tuv - vec2(e, 0.0)),
 						track_f(tuv + vec2(0.0, e)) - track_f(tuv - vec2(0.0, e))) * (TRACK_DEPTH / (2.0 * e * sand_tracks_rect.z));
@@ -276,6 +288,25 @@ void fragment() {
 	col = mix(col, jungle, k_jungle);
 	col = mix(col, mud, k_mud);
 	col = mix(col, rock, k_rock);
+	// v5.3: следы на не-песке — по типу грунта под пикселем (данные: surfaces.fx; здесь — отклик цвета)
+	// мягкий не-песок: трава/подстилка, грязь, а также «скальная» подложка мангров/низин; мокрый песок — нет
+	float k_soft = clamp(max(k_grass, max(k_mud, k_rock)), 0.0, 1.0) * (1.0 - k_wet * (1.0 - k_mud));
+	if (tr + trim > 0.003 && k_soft > 0.01) {
+		float dk = smoothstep(0.03, 0.8, tr);
+		// грязь: лунка темнее и сырее; трава/подстилка: примятое темнеет; валик — чуть светлее
+		col *= 1.0 - dk * mix(0.28, 0.5, k_mud) * k_soft;
+		col *= 1.0 + trim * 0.08 * k_soft;
+		// мох сдирается: под ним светлая влажная земля
+		vec3 soil = mud * vec3(1.35, 1.25, 1.1) + vec3(0.04, 0.03, 0.02);
+		col = mix(col, soil, smoothstep(0.04, 0.4, tr) * k_moss * 0.85);
+	}
+	// v5.3: мокрый песок светлеет вокруг стопы (вода уходит из-под ноги) — поле взаимодействия
+	float squeeze = clamp(kit_field(wpos.xz).x + thalo * (1.0 - smoothstep(0.15, 0.55, tr)), 0.0, 1.0)
+		* k_wet * (1.0 - k_grass) * (1.0 - k_mud) * (1.0 - smoothstep(water_level - 0.15, water_level - 0.6, h));
+	col = mix(col, col * vec3(1.38, 1.34, 1.28), clamp(squeeze, 0.0, 1.0) * 0.75);
+	// v5.3: вода в отпечатках и бороздах (грязь сочится, дождь наполняет) — ровная тёмная гладь
+	float tw = tfill * smoothstep(0.08, 0.45, tr);
+	col = mix(col, col * 0.3 + vec3(0.035, 0.032, 0.026), tw * 0.95);
 	// вулкан: тёмная порода и пепел (поверх травы, но не у самой воды)
 	float k_volc = clamp(volcanic, 0.0, 1.0) * smoothstep(water_level + 0.8, water_level + 2.5, h);
 	col = mix(col, mix(volc, volc * vec3(0.55, 0.52, 0.5), 1.0 - slope), k_volc);
@@ -379,6 +410,14 @@ void fragment() {
 	nm = mix(nm, n_j, k_jungle);
 	nm = mix(nm, n_r, k_rock);
 	nm = mix(nm, tri(volc_normal, wpos, tn, rock_tile * 1.6), k_volc);
+	if (tr + trim > 0.003 && k_soft > 0.01) {
+		vec3 nb2 = nm * 2.0 - 1.0;
+		nm = normalize(vec3(nb2.xy + tg / 0.7 * k_soft, max(nb2.z, 0.2))) * 0.5 + 0.5;
+	}
+	if (tw > 0.01) {
+		vec2 rip2 = rain_ripples(wpos.xz * 3.1, TIME * 1.2) * clamp(weather_rain * 1.5, 0.0, 1.0);
+		nm = mix(nm, vec3(0.5 + rip2.x * 0.3, 0.5 + rip2.y * 0.3, 1.0), clamp(tw * 1.3, 0.0, 1.0));
+	}
 	if (puddle > 0.01) {
 		// v5.2: в ливень лужа «кипит» — капли чаще и мельче (второй слой ряби)
 		float rr = clamp(weather_rain * 1.5, 0.0, 1.0);
@@ -397,4 +436,7 @@ void fragment() {
 	SPECULAR = mix(mix(0.3, 0.45, k_wet * (1.0 - k_grass)), 0.55, rain_wet * 0.8);
 	ROUGHNESS = mix(ROUGHNESS, 0.04, puddle * (1.0 - in_leaf));
 	SPECULAR = mix(SPECULAR, 0.65, puddle);
+	ROUGHNESS = mix(ROUGHNESS, 0.05, clamp(tw * 1.3, 0.0, 1.0));
+	SPECULAR = mix(SPECULAR, 0.6, clamp(tw * 1.3, 0.0, 1.0));
+	ROUGHNESS = mix(ROUGHNESS, min(ROUGHNESS + 0.3, 0.95), clamp(squeeze, 0.0, 1.0));
 }

@@ -4,32 +4,75 @@
   "sand": {
    "speed": 0.92,
    "loud": 0.25,
-   "track": 1.0
+   "track": 1.0,
+   "fx": {
+    "crumble": 1.0,
+    "trickle_slope": 0.2,
+    "trickle_color": [
+     0.86,
+     0.76,
+     0.58
+    ]
+   }
   },
   "wet_sand": {
    "speed": 0.97,
    "loud": 0.12,
-   "track": 1.2
+   "track": 1.2,
+   "fx": {
+    "lighten": 1.0,
+    "crumble": 0.15,
+    "fill_rain": 0.6
+   }
   },
   "dirt": {
    "speed": 1.0,
    "loud": 0.35,
-   "track": 0.6
+   "track": 0.6,
+   "fx": {
+    "dust": 1.0,
+    "dust_color": [
+     0.62,
+     0.52,
+     0.4
+    ],
+    "crumble": 0.4,
+    "fill_rain": 1.0
+   }
   },
   "mud": {
    "speed": 0.75,
    "loud": 0.4,
-   "track": 1.4
+   "track": 1.4,
+   "fx": {
+    "fill_water": 1.0,
+    "fill_rain": 1.0,
+    "splash": 1.0,
+    "splash_color": [
+     0.24,
+     0.17,
+     0.1
+    ],
+    "dirt": 0.12,
+    "sink": 0.07,
+    "fade": 0.35
+   }
   },
   "grass": {
    "speed": 0.98,
    "loud": 0.3,
-   "track": 0.3
+   "track": 0.3,
+   "fx": {
+    "fill_rain": 0.3
+   }
   },
   "forest": {
    "speed": 0.95,
    "loud": 0.45,
-   "track": 0.4
+   "track": 0.4,
+   "fx": {
+    "fill_rain": 0.5
+   }
   },
   "leaves_dry": {
    "speed": 0.97,
@@ -39,7 +82,11 @@
   "jungle": {
    "speed": 0.85,
    "loud": 0.55,
-   "track": 0.35
+   "track": 0.35,
+   "fx": {
+    "fill_rain": 0.5,
+    "scrape": 0.6
+   }
   },
   "stone": {
    "speed": 1.0,
@@ -70,6 +117,49 @@
    "speed": 1.0,
    "loud": 0.85,
    "track": 0.0
+  },
+  "gravel": {
+   "speed": 0.9,
+   "loud": 0.75,
+   "track": 0.15,
+   "fx": {
+    "pebbles": 1.0,
+    "pebble_slope": 0.12,
+    "pebble_color": [
+     0.48,
+     0.46,
+     0.43
+    ]
+   }
+  },
+  "moss_rock": {
+   "speed": 0.95,
+   "loud": 0.3,
+   "track": 0.0,
+   "fx": {
+    "scrape": 1.0,
+    "fade": 0.2
+   }
+  },
+  "ash": {
+   "speed": 0.92,
+   "loud": 0.3,
+   "track": 0.9,
+   "fx": {
+    "dust": 1.4,
+    "dust_color": [
+     0.35,
+     0.34,
+     0.33
+    ],
+    "crumble": 0.8,
+    "trickle_slope": 0.25,
+    "trickle_color": [
+     0.25,
+     0.24,
+     0.24
+    ]
+   }
   }
  },
  "zone_to_surface": {
@@ -87,6 +177,12 @@
   "lagoon": "shallow_water",
   "reef_slope": "coral",
   "water": "shallow_water",
-  "cave": "stone"
- }
+  "cave": "stone",
+  "dry_hollow": "dirt",
+  "volcanic": "gravel",
+  "freshwater": "shallow_water",
+  "shallows": "shallow_water",
+  "mangrove_water": "shallow_water"
+ },
+ "_doc_fx": "fx — мелочи поверхности (ядро конструктора, GroundFx/SandTracks): crumble — осыпание краёв следа (1 ≈ за 3 мин), lighten — светлеет вокруг стопы (вода уходит из-под ноги, мокрый песок), fill_water — след сам заполняется водой (грязь), fill_rain — следы/борозды наполняются водой в дождь, splash — брызги на шаг (+цвет), dirt — сколько грязи налипает за шаг, sink — нога проваливается (м), fade — множитель скорости заплывания следа, dust — пыль на бегу (+цвет), trickle_slope — наклон (1−n.y), с которого из-под ног сползает струйка (+цвет), pebbles — катятся камешки (pebble_slope, цвет), scrape — мох/подстилка сдирается (светлый след)"
 }

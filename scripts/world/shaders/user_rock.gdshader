@@ -17,6 +17,9 @@ uniform vec3 moss_color : source_color = vec3(0.13, 0.19, 0.06);
 uniform float dust = 0.35;              // пыль/песок у основания
 uniform vec3 dust_color : source_color = vec3(0.6, 0.53, 0.4);
 global uniform float weather_wetness;
+// v5.3: сдир мха — тот же слой следов, что у рельефа (SandTracks пишет «скребок» на моховом камне)
+global uniform sampler2D sand_tracks_map : filter_linear, repeat_disable;
+global uniform vec4 sand_tracks_rect;
 
 varying vec3 wp;
 varying vec3 wn;
@@ -63,8 +66,17 @@ void fragment() {
 	float up = smoothstep(0.25, 0.85, wnrm.y);
 	float patch = vn(wp.xz * 1.7) * 0.6 + vn(wp.xz * 5.3) * 0.4;
 	float km = moss * up * smoothstep(0.35, 0.65, patch + (1.0 - o.b) * 0.35 + (1.0 - o.r) * 0.3);
-	col = mix(col, moss_color * (0.75 + 0.5 * o.b), km);
-	rough = mix(rough, 0.92, km);
+	// сдир: где наступили — мох содран до светлого камня с зелёными краями
+	float scr = 0.0;
+	if (km > 0.01 && sand_tracks_rect.w > 0.5) {
+		vec2 tuv = (wp.xz - sand_tracks_rect.xy) / sand_tracks_rect.z;
+		if (all(greaterThan(tuv, vec2(0.0))) && all(lessThan(tuv, vec2(1.0)))) {
+			scr = smoothstep(0.05, 0.45, texture(sand_tracks_map, tuv).r) * up;
+		}
+	}
+	col = mix(col, moss_color * (0.75 + 0.5 * o.b), km * (1.0 - scr));
+	col = mix(col, col * 1.18 + vec3(0.05, 0.045, 0.03), km * scr * 0.7);
+	rough = mix(rough, 0.92, km * (1.0 - scr));
 	// у основания — песок/пыль (камень «сидит» в грунте)
 	float kd = dust * (1.0 - smoothstep(0.02, 0.22, hb)) * (0.6 + 0.4 * vn(wp.xz * 9.0));
 	col = mix(col, dust_color, kd);
