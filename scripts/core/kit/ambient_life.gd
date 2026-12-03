@@ -522,7 +522,7 @@ func _sim_glow(s: Dictionary, cfg: Dictionary, dt: float, cp: Vector3, actors: A
 		var g := AmbientEnv.ground(it.p.x, it.p.z)
 		it.p.y = clampf(it.p.y, g + 0.15, g + float(hr[1]) + 1.5)
 		# мигание: короткие вспышки; пока спасается — гаснет (вспыхивает реже)
-		var blink := pow(maxf(0.0, sin(_clock * float(it.hz) * TAU + float(it.ph))), 6.0)
+		var blink := pow(maxf(0.0, sin(_clock * float(it.hz) * TAU + float(it.ph))), float(cfg.get("blink_sharp", 6.0)))
 		var calm := 1.0 - clampf(float(it.flee) / float(cfg.get("calm_s", 4.0)), 0.0, 1.0) * 0.8
 		it.glow = blink * calm * float(it.fade)
 		if float(it.flee) <= 0.01 and it.p.distance_to(it.home) > 3.0:
@@ -686,8 +686,10 @@ func _tick_perch(dt: float, cp: Vector3) -> void:
 			var nd := n as Node3D
 			if nd == null or not is_instance_valid(nd):
 				continue
-			var stv: Variant = nd.get(&"state")
-			if stv == null:
+			# state у разных существ разный: строка/StringName у птиц, enum (int) или null у прочих —
+			# пружина опоры интересует только строковое состояние &"perch".
+			var stv: Variant = nd.get(&"state") if &"state" in nd else null
+			if not (stv is String or stv is StringName):
 				continue
 			var p := nd.global_position
 			if p.distance_squared_to(cp) > 3600.0:
@@ -770,6 +772,17 @@ func _make_mmi(cfg: Dictionary) -> MultiMeshInstance3D:
 	mmi.multimesh = mm
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if kind in ["dot", "dot_wing"] else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	var mat := ShaderMaterial.new()
+	if float(cfg.get("glow", 0.0)) > 0.0:
+		# светящиеся типы (светлячки и др.): аддитивный огонёк с ореолом, без глубины и теней
+		mat.shader = preload("res://shaders/kit/ambient_glow.gdshader")
+		mat.set_shader_parameter(&"glow_energy", float(cfg.get("glow", 6.0)))
+		mat.set_shader_parameter(&"halo", float(cfg.get("halo", 7.0)))
+		mat.set_shader_parameter(&"halo_strength", float(cfg.get("halo_strength", 0.35)))
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi.material_override = mat
+		mmi.extra_cull_margin = 64.0
+		mmi.custom_aabb = AABB(Vector3(-4000, -200, -4000), Vector3(8000, 600, 8000))
+		return mmi
 	mat.shader = preload("res://shaders/kit/ambient_insect.gdshader")
 	mat.set_shader_parameter(&"mode", 2 if kind == "butterfly" else (1 if kind == "hopper" else 0))
 	mat.set_shader_parameter(&"glow_energy", float(cfg.get("glow", 0.0)))

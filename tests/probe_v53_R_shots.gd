@@ -109,38 +109,21 @@ func run() -> void:
 		cfg.spawn_radius = [6.0, 24.0]
 		cfg.count = [4, 10]
 		AmbientEnv.override = {}
-	# 3) бабочка села на руку стоящего игрока (вид от первого лица; в сцене мира игрока нет — подставной)
+	# 3) бабочка села на плечо стоящего персонажа (модель пользователя, вид со стороны)
 	if only == "" or only.contains("onplayer"):
 		w.set_time_of_day(10.5)
 		AmbientEnv.override = {"zone": "forest_edge"}
 		AL.clear()
-		var fp := FakePlayer.new()
-		fp.add_to_group(&"characters")
-		fp.add_to_group(&"player")
-		w.add_child(fp)
-		fp.global_position = mp + Vector3(0, 0.02, 0)
-		fp.rotation.y = 0.0
+		var fp := _person(mp + Vector3(0, 0.02, 0), 0.0)
 		var bcfg: Dictionary = AL.swarm_cfg(&"butterfly")
 		(bcfg.land_on_still_actor as Dictionary).chance = 1.0
 		(bcfg.land_on_still_actor as Dictionary).after_s = 1.0
 		bcfg.spawn_radius = [1.5, 4.0]
-		var eye := fp.global_position + Vector3.UP * 1.66
-		var hand := fp.global_position + Vector3.UP * 1.5 + fp.global_basis.x * 0.2 - fp.global_basis.z * 0.36
-		var arm := MeshInstance3D.new()
-		var cm := CapsuleMesh.new()
-		cm.radius = 0.045
-		cm.height = 0.42
-		arm.mesh = cm
-		var am := StandardMaterial3D.new()
-		am.albedo_color = Color(0.72, 0.52, 0.4)
-		am.roughness = 0.7
-		arm.material_override = am
-		fp.add_child(arm)
-		# предплечье проходит под точкой посадки (бабочка сидит сверху на коже)
-		arm.global_position = hand + fp.global_basis.z * 0.16 - Vector3.UP * 0.05
-		arm.global_rotation = Vector3(PI * 0.5 - 0.25, 0, 0)
+		var sh := fp.global_position + Vector3.UP * 1.42 + fp.global_basis.x * 0.24
+		var eye := sh + fp.global_basis.x * 0.75 - fp.global_basis.z * 0.55 + Vector3.UP * 0.12
 		cam.global_position = eye
-		cam.look_at(hand + Vector3(0.05, 0.0, 0.0), Vector3.UP)
+		cam.fov = 45.0
+		cam.look_at(sh + Vector3(0, -0.05, 0), Vector3.UP)
 		w.terrain.focus_override = [eye] as Array[Vector3]
 		var landed := false
 		var t := 0.0
@@ -150,9 +133,10 @@ func run() -> void:
 			for it in AL.items(&"butterfly"):
 				if it.get("on_actor") == fp:
 					landed = true
-		check(landed, "бабочка села на игрока для снимка (%.1f с)" % t)
-		await wait(0.8)
-		await _save("butterfly_on_hand")
+		check(landed, "бабочка села на персонажа для снимка (%.1f с)" % t)
+		await wait(1.2)
+		await _save("butterfly_on_shoulder")
+		cam.fov = 60.0
 		(bcfg.land_on_still_actor as Dictionary).chance = 0.5
 		(bcfg.land_on_still_actor as Dictionary).after_s = 7.0
 		bcfg.spawn_radius = [6.0, 24.0]
@@ -170,38 +154,62 @@ func run() -> void:
 		cam.global_rotation = Vector3(-0.08, 0.6, 0)
 		w.terrain.focus_override = [e4] as Array[Vector3]
 		await wait(9.0)
+		check(AL.active_count(&"firefly") > 0, "светлячки вокруг: %d" % AL.active_count(&"firefly"))
+		var inview := 0
+		var mg := 0.0
+		for it in AL.items(&"firefly"):
+			if cam.is_position_in_frustum(it.p):
+				inview += 1
+				mg = maxf(mg, float(it.glow))
+		print("[probe] fireflies in view ", inview, " max glow ", mg)
 		await _save("fireflies_night")
+		# крупнее: несколько огоньков перед камерой (2–6 м), все горят (blink_sharp 0 — без пауз)
+		var fcfg: Dictionary = AL.swarm_cfg(&"firefly")
+		fcfg.blink_sharp = 0.0
+		var k := 0
+		for it in AL.items(&"firefly"):
+			if k >= 14:
+				break
+			var off := Vector3(randf_range(-2.2, 2.2), randf_range(-0.6, 0.9), -randf_range(2.0, 6.0))
+			it.p = e4 + cam.global_basis * off
+			it.home = it.p
+			k += 1
+		await wait(1.0)
+		await _save("fireflies_close")
+		fcfg.blink_sharp = 3.0
 		AmbientEnv.override = {}
-	# 5) мухи над раненым (третье лицо: смотрим на «тушу/цель» на земле)
+	# 5) мухи вьются над раненым и грязным персонажем (модель пользователя)
 	if only == "" or only.contains("flies"):
 		w.set_time_of_day(13.0)
 		AL.clear()
-		var tgt := Node3D.new()
-		tgt.add_to_group(&"fly_attractor")
-		tgt.set_meta(&"flies", 1.0)
-		tgt.set_meta(&"flies_h", 0.35)
-		w.add_child(tgt)
-		tgt.global_position = mp + Vector3(0.5, 0, 0)
-		var body := MeshInstance3D.new()
-		var bm := CapsuleMesh.new()
-		bm.radius = 0.16
-		bm.height = 0.7
-		body.mesh = bm
-		var bmat := StandardMaterial3D.new()
-		bmat.albedo_color = Color(0.36, 0.27, 0.2)
-		body.material_override = bmat
-		tgt.add_child(body)
-		body.global_position = tgt.global_position + Vector3(0, 0.12, 0)
-		body.global_rotation = Vector3(0, 0.4, PI * 0.5)
-		var e5 := mp + Vector3(-0.25, 0.55, 0.65)
+		var hurt := _person(mp + Vector3(0.6, 0.02, 0.2), 2.4)
+		hurt.health = 35.0
+		hurt.set_meta(&"dirt", 0.8)
+		hurt.set_meta(&"blood", 0.6)
+		var head := hurt.global_position + Vector3.UP * 1.55
+		var e5 := head + Vector3(-0.9, 0.05, 0.9)
 		cam.global_position = e5
-		cam.look_at(tgt.global_position + Vector3(0, 0.3, 0), Vector3.UP)
+		cam.fov = 40.0
+		cam.look_at(head, Vector3.UP)
 		w.terrain.focus_override = [e5] as Array[Vector3]
-		await wait(2.5)
-		await _save("flies_over_carcass")
-		tgt.queue_free()
+		await wait(3.0)
+		check(AL.active_count(&"flies") > 0, "мухи вьются над раненым: %d" % AL.active_count(&"flies"))
+		await _save("flies_over_wounded")
+		cam.fov = 60.0
+		hurt.queue_free()
 	# 6) прогиб ветки проверяется численно в tests/test_v53_ambient.gd (на снимке смещение в сантиметры не читается)
 	AmbientEnv.override = {}
+
+## Стоящий персонаж: модель пользователя (BotModel) на узле в группе characters — для посадки бабочек и мух.
+func _person(pos: Vector3, yaw: float) -> FakePlayer:
+	var fp := FakePlayer.new()
+	fp.add_to_group(&"characters")
+	w.add_child(fp)
+	fp.global_position = pos
+	fp.rotation.y = yaw
+	var bm := BotModel.new().setup(0, 3)
+	fp.add_child(bm)
+	return fp
 
 func _find_open(c: Vector2, r: float) -> Vector2:
 	for zz in [ZoneMap.Z_MEADOW, ZoneMap.Z_PALM_BELT, ZoneMap.Z_LOWLAND_FOREST]:
