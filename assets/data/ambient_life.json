@@ -1,5 +1,6 @@
 {
  "_doc": "Набор «Живность рядом» (docs/CORE_KIT.md, раздел AmbientLife). Типы — общие для любого сеттинга: меняются только зоны, цвета и модели. behaviour: hop_burst | rise_burst | flutter | glow_drift | orbit. trigger: step (шаг актёра), ambient (живут вокруг камеры), attract (кружат вокруг цели). zones: имена зон мира (пусто — везде, кроме воды). hours: [с, до] (через полночь — [19, 5]). Все размеры в метрах, скорости в м/с.",
+ "density_by_preset": [0.5, 0.8, 1.0, 1.25],
  "swarms": {
   "grasshopper": {
    "name": "Кузнечики",
@@ -31,7 +32,8 @@
    "speed": [0.9, 1.6], "rest": [3.0, 9.0], "land_chance": 0.6,
    "land_on_still_actor": {"after_s": 7.0, "radius": 7.0, "chance": 0.5, "leave_speed": 0.35},
    "size": 0.07, "colors": ["#f2a20c", "#2a6fd6", "#f6f2e8", "#d8412f", "#f4d22a", "#1f1f1f"],
-   "mesh": "butterfly", "wing_hz": [6.0, 9.0], "flee_radius": 1.6, "scared_by_shots": 35.0
+   "mesh": "butterfly", "wing_texture": "res://assets/user_pack/animals/insects/insect_butterfly_wing_albedo.jpg-wing_alpha.png", "wing_tint": 0.75,
+   "wing_hz": [6.0, 9.0], "flee_radius": 1.6, "scared_by_shots": 35.0
   },
   "firefly": {
    "name": "Светлячки",
@@ -40,8 +42,8 @@
    "hours": [19.3, 5.0], "max_rain": 0.15, "max_wind": 5.0,
    "count": [30, 70], "spawn_radius": [2.0, 22.0], "pool": 160,
    "speed": [0.15, 0.4], "height": [0.3, 2.6],
-   "size": 0.016, "colors": ["#c8ff5a", "#e6ff7a"],
-   "mesh": "dot", "glow": 6.0, "blink_hz": [0.25, 0.9],
+   "size": 0.022, "colors": ["#c8ff5a", "#e6ff7a"],
+   "mesh": "dot", "glow": 12.0, "blink_hz": [0.25, 0.9],
    "flee_radius": 2.6, "flee_speed": 2.2, "calm_s": 4.0, "scared_by_shots": 25.0
   },
   "flies": {

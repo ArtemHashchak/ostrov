@@ -9,6 +9,10 @@ render_mode cull_disabled, depth_draw_opaque, specular_disabled;
 uniform int mode = 0;
 uniform float alpha_soft = 1.0;   // точки: мягкий край
 uniform float glow_energy = 6.0;  // светлячки: яркость свечения
+// бабочки: текстура крыла из каталога сеттинга (левое крыло, тело у правого края, голова сверху; альфа — контур).
+uniform bool use_wing_tex = false;
+uniform sampler2D wing_tex : source_color, filter_linear_mipmap, repeat_disable;
+uniform float wing_tint = 0.0;    // 0 — цвет текстуры; 1 — яркие поля крыла перекрашены в COLOR особи
 
 varying vec4 v_custom;
 varying vec2 v_uv;
@@ -39,16 +43,24 @@ void vertex() {
 		float a_fly = 0.15 + 0.95 * (0.5 + 0.5 * sin(TIME * hz * 6.2832 + ph));
 		float a_rest = 1.25 - 0.45 * (0.5 + 0.5 * sin(TIME * 0.7 + ph));
 		float a = mix(a_rest, a_fly, fly);
-		if (ax > 0.0001) {
+		// крыло или тело — по UV.x (у тела UV.x = -1, у крыла 0..1): постоянно в пределах треугольника,
+		// поэтому корень крыла (x = 0) не «перетекает» в окраску тела
+		v_wing = UV.x > -0.5 ? 1.0 : 0.0;
+		if (v_wing > 0.5) {
 			float c = cos(a), s = sin(a);
+			// корень крыла в меше сдвинут на 0,5 мм в свою сторону — знак стороны есть у каждой вершины
 			VERTEX = vec3(side * ax * c, VERTEX.y + ax * s, VERTEX.z);
+			// нормаль поворачивается вместе с крылом
+			NORMAL = normalize(vec3(-side * s, c, 0.0));
 		}
-		v_wing = ax > 0.0001 ? 1.0 : 0.0;
 	}
 }
 
 void fragment() {
 	vec3 col = COLOR.rgb;
+	if (!FRONT_FACING) {
+		NORMAL = -NORMAL;
+	}
 	if (mode == 0) {
 		vec2 d = v_uv * 2.0 - 1.0;
 		float r = length(d);
@@ -66,7 +78,14 @@ void fragment() {
 		ROUGHNESS = 0.6;
 	} else {
 		// бабочка: узор крыла из UV (u — от тела к краю, v — вдоль тела), тёмная кайма и пятна
-		if (v_wing > 0.5) {
+		if (v_wing > 0.5 && use_wing_tex) {
+			vec4 t = texture(wing_tex, vec2(1.0 - v_uv.x, v_uv.y));
+			if (t.a < 0.5) discard;
+			float mx = max(t.r, max(t.g, t.b));
+			float sat = mx > 0.001 ? (mx - min(t.r, min(t.g, t.b))) / mx : 0.0;
+			vec3 c = mix(t.rgb, col * (0.35 + 1.1 * mx), clamp(wing_tint * sat * 1.4, 0.0, 1.0));
+			ALBEDO = c;
+		} else if (v_wing > 0.5) {
 			vec2 uv = v_uv;
 			float edge = smoothstep(0.78, 0.92, uv.x) + smoothstep(0.86, 0.98, abs(uv.y * 2.0 - 1.0));
 			float spot = 1.0 - smoothstep(0.05, 0.09, length(uv - vec2(0.72, 0.32)));

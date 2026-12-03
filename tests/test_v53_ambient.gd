@@ -222,3 +222,25 @@ func run() -> void:
 	AmbientEnv.override = {}
 	AL.clear()
 	AL.enabled = true
+	# плотность по пресету графики (density_by_preset)
+	var tbl: Array = AL.data.get("density_by_preset", [])
+	check(tbl.size() == 4, "плотность по пресетам задана в данных")
+	var q0: int = Settings.graphics_quality
+	for q in 4:
+		Settings.graphics_quality = q
+		AL._apply_preset_density()
+		check(is_equal_approx(AL.density, float(tbl[q])), "пресет %d → плотность %.2f" % [q, AL.density])
+	Settings.graphics_quality = q0
+	AL._apply_preset_density()
+	# крылья бабочки: у тела UV.x = -1, у крыльев 0..1 (шейдер различает по UV, а не по X вершины)
+	var bm: Mesh = AL._mesh_for("butterfly")
+	var arr: Array = bm.surface_get_arrays(0)
+	var uvs: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV]
+	var body := 0
+	var wing := 0
+	for uv in uvs:
+		if uv.x < -0.5:
+			body += 1
+		elif uv.x >= 0.0 and uv.x <= 1.0:
+			wing += 1
+	check(body > 0 and wing == 12, "меш бабочки: тело %d вершин, крылья %d" % [body, wing])

@@ -31,8 +31,10 @@ static func wind() -> float:
 		return float(override.wind)
 	var w := world()
 	if w:
+		if w.has_method(&"wind_speed"):
+			return float(w.call(&"wind_speed"))
 		var v: Variant = w.get(&"wind_speed")
-		if v != null:
+		if v is float or v is int:
 			return float(v)
 	return 2.0
 

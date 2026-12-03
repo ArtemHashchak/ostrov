@@ -42,6 +42,19 @@ func _ready() -> void:
 	var per := get_node_or_null(^"/root/Perception")
 	if per and per.has_signal(&"stimulus"):
 		per.connect(&"stimulus", _on_stimulus)
+	var st := get_node_or_null(^"/root/Settings")
+	if st and st.has_signal(&"graphics_changed"):
+		st.connect(&"graphics_changed", _apply_preset_density)
+	_apply_preset_density()
+
+## Плотность живности по пресету графики (data.density_by_preset: [низкий, средний, высокий, ультра]).
+func _apply_preset_density() -> void:
+	var tbl: Array = data.get("density_by_preset", [])
+	var st := get_node_or_null(^"/root/Settings")
+	if tbl.is_empty() or st == null:
+		return
+	var q := clampi(int(st.get(&"graphics_quality")), 0, tbl.size() - 1)
+	density = float(tbl[q])
 
 func _load() -> void:
 	var f := FileAccess.open(DATA_PATH, FileAccess.READ)
@@ -760,6 +773,11 @@ func _make_mmi(cfg: Dictionary) -> MultiMeshInstance3D:
 	mat.shader = preload("res://shaders/kit/ambient_insect.gdshader")
 	mat.set_shader_parameter(&"mode", 2 if kind == "butterfly" else (1 if kind == "hopper" else 0))
 	mat.set_shader_parameter(&"glow_energy", float(cfg.get("glow", 0.0)))
+	var wt := String(cfg.get("wing_texture", ""))
+	if wt != "" and ResourceLoader.exists(wt):
+		mat.set_shader_parameter(&"use_wing_tex", true)
+		mat.set_shader_parameter(&"wing_tex", load(wt))
+		mat.set_shader_parameter(&"wing_tint", float(cfg.get("wing_tint", 0.0)))
 	mmi.material_override = mat
 	mmi.extra_cull_margin = 64.0
 	mmi.custom_aabb = AABB(Vector3(-4000, -200, -4000), Vector3(8000, 600, 8000))
@@ -773,24 +791,37 @@ static func _mesh_for(kind: String) -> Mesh:
 	var m: Mesh
 	match kind:
 		"hopper":
+			# кузнечик: вытянутое тело, голова, сложенные надкрылья, длинные «коленчатые» задние ноги,
+			# две пары передних ножек и усики (UV.y — светлее к спине)
 			var st := SurfaceTool.new()
 			st.begin(Mesh.PRIMITIVE_TRIANGLES)
-			_box(st, Vector3(0, 0.18, 0), Vector3(0.28, 0.26, 1.0))           # тело
-			_box(st, Vector3(0, 0.3, -0.42), Vector3(0.26, 0.24, 0.22))       # голова
+			_box(st, Vector3(0, 0.16, 0.05), Vector3(0.2, 0.2, 0.86))              # брюшко+грудь
+			_box(st, Vector3(0, 0.22, -0.46), Vector3(0.2, 0.24, 0.2), -0.35)      # голова (наклонена)
+			_box(st, Vector3(0, 0.27, 0.12), Vector3(0.24, 0.06, 0.82), 0.04)      # надкрылья сверху
 			for sx in [-1.0, 1.0]:
-				_box(st, Vector3(sx * 0.22, 0.32, 0.18), Vector3(0.08, 0.5, 0.5), 0.9)   # прыгательные ноги
+				_box(st, Vector3(sx * 0.15, 0.3, 0.22), Vector3(0.06, 0.08, 0.6), -0.55)    # бедро задней ноги (вверх-назад)
+				_box(st, Vector3(sx * 0.17, 0.17, 0.48), Vector3(0.035, 0.035, 0.55), 0.6)  # голень (вниз-назад)
+				_box(st, Vector3(sx * 0.13, 0.06, -0.22), Vector3(0.03, 0.12, 0.03))        # передняя ножка
+				_box(st, Vector3(sx * 0.14, 0.06, -0.02), Vector3(0.03, 0.12, 0.03))        # средняя ножка
+				_box(st, Vector3(sx * 0.05, 0.36, -0.78), Vector3(0.015, 0.015, 0.5), 0.45) # усик
 			st.generate_normals()
 			m = st.commit()
 		"butterfly":
 			var st2 := SurfaceTool.new()
 			st2.begin(Mesh.PRIMITIVE_TRIANGLES)
-			_box(st2, Vector3(0, 0, 0), Vector3(0.07, 0.07, 0.62))            # тело
+			_box(st2, Vector3(0, -0.005, 0.03), Vector3(0.04, 0.045, 0.46))   # брюшко
+			_box(st2, Vector3(0, 0.0, -0.2), Vector3(0.06, 0.06, 0.12))      # грудь
+			_box(st2, Vector3(0, 0.0, -0.29), Vector3(0.05, 0.05, 0.05))     # голова
+			for sa in [-1.0, 1.0]:
+				_box(st2, Vector3(sa * 0.03, 0.04, -0.4), Vector3(0.008, 0.008, 0.2), 0.5)  # усик
 			for sx in [-1.0, 1.0]:
 				# крыло: u — от тела (0) к краю (1), v — от головы (0) к хвосту (1)
 				var span := 0.5
 				var z0 := -0.32
 				var z1 := 0.3
-				var pts := [Vector3(0, 0, z0), Vector3(sx * span, 0, z0), Vector3(sx * span, 0, z1), Vector3(0, 0, z1)]
+				# корень сдвинут на 0,5 мм в свою сторону: шейдер берёт сторону по знаку X у каждой вершины
+				var r0: float = sx * 0.0005
+				var pts := [Vector3(r0, 0, z0), Vector3(sx * span, 0, z0), Vector3(sx * span, 0, z1), Vector3(r0, 0, z1)]
 				var uvs := [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]
 				var idx := [0, 1, 2, 0, 2, 3] if sx > 0 else [0, 2, 1, 0, 3, 2]
 				for k in idx:
@@ -805,6 +836,7 @@ static func _mesh_for(kind: String) -> Mesh:
 	_meshes[kind] = m
 	return m
 
+## UV.x = -1 у всех граней коробки: шейдер насекомых отличает тело от крыла (у крыла UV.x 0..1).
 static func _box(st: SurfaceTool, c: Vector3, s: Vector3, rot_x: float = 0.0) -> void:
 	var h := s * 0.5
 	var b := Basis(Vector3.RIGHT, rot_x)
@@ -815,7 +847,7 @@ static func _box(st: SurfaceTool, c: Vector3, s: Vector3, rot_x: float = 0.0) ->
 	var faces := [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]]
 	for f in faces:
 		for k in [0, 1, 2, 0, 2, 3]:
-			st.set_uv(Vector2(0, 1.0 if (v[f[k]] as Vector3).y > c.y else 0.0))
+			st.set_uv(Vector2(-1.0, 1.0 if (v[f[k]] as Vector3).y > c.y else 0.0))
 			st.add_vertex(v[f[k]])
 
 func _draw(s: Dictionary) -> void:
