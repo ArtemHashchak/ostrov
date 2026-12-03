@@ -57,7 +57,13 @@ static func wave_height(x: float, z: float) -> float:
 	var t := now()
 	return sin(t * 0.9 + x * 0.15) * 0.10 + sin(t * 1.3 + z * 0.21) * 0.07 + sin(t * 0.55 + (x + z) * 0.05) * 0.05
 
+## Поверхность воды в точке. world.wave_height уже абсолютная высота (уровень + волна, см.
+## world.gd/ocean.gd); прежде к ней ещё раз прибавлялся уровень — в прилив вода «поднималась»
+## вдвое (v5.3, агент Q). Запасной путь без мира — уровень + синтетическая волна.
 static func water_surface(x: float, z: float) -> float:
+	var w := world()
+	if w and w.has_method(&"wave_height"):
+		return float(w.call(&"wave_height", x, z))
 	return water_level() + wave_height(x, z)
 
 static func is_land(x: float, z: float) -> bool:

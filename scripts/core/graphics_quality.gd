@@ -37,7 +37,7 @@ const PRESETS: Array[Dictionary] = [
 		"scale": 0.85, "upscaler": "temporal",
 		"shadow_atlas": 4096, "shadow_splits": 4, "shadow_dist": 130.0, "soft_shadows": 2, "shadow_blur": 1.2,
 		"pos_shadow_atlas": 2048,
-		"ssao": true, "ssil": false, "sdfgi": true, "vol_fog": true, "glow": true, "ssr": false,
+		"ssao": true, "ssil": false, "sdfgi": true, "vol_fog": true, "glow": true, "ssr": true, "ssr_steps": 32,
 		"sdfgi_cascades": 3, "vol_fog_size": 40, "vol_fog_length": 160.0,
 		"radiance": Sky.RADIANCE_SIZE_128, "sky_fog": true,
 		"detail": 1.0, "lod_threshold": 1.0, "aniso": 3,
@@ -46,7 +46,7 @@ const PRESETS: Array[Dictionary] = [
 		"scale": 1.0, "upscaler": "temporal",
 		"shadow_atlas": 8192, "shadow_splits": 4, "shadow_dist": 180.0, "soft_shadows": 3, "shadow_blur": 1.3,
 		"pos_shadow_atlas": 4096,
-		"ssao": true, "ssil": true, "sdfgi": true, "vol_fog": true, "glow": true, "ssr": false,
+		"ssao": true, "ssil": true, "sdfgi": true, "vol_fog": true, "glow": true, "ssr": true, "ssr_steps": 56,
 		"sdfgi_cascades": 4, "vol_fog_size": 64, "vol_fog_length": 240.0,
 		"radiance": Sky.RADIANCE_SIZE_256, "sky_fog": true,
 		"detail": 1.25, "lod_threshold": 1.0, "aniso": 4,
@@ -156,11 +156,29 @@ static func apply_environment(env: Environment) -> void:
 		env.volumetric_fog_temporal_reprojection_enabled = true
 	env.glow_enabled = bool(p.glow)
 	env.ssr_enabled = bool(p.ssr)
+	if env.ssr_enabled:
+		# v5.3 (WaterKit, п.26): отражения в лужах и мокром камне — экранные, дёшево по шагам;
+		# прозрачная вода (океан/лагуна) отражает своим «SSR-lite» (water_ssr_steps).
+		env.ssr_max_steps = int(p.get("ssr_steps", 32))
+		env.ssr_fade_in = 0.15
+		env.ssr_fade_out = 2.0
+		env.ssr_depth_tolerance = 0.3
+	_set_water_ssr()
 	if env.sky:
 		env.sky.radiance_size = int(p.radiance) as Sky.RadianceSize
 		# Небо Sky3D анимировано (облака, TIME): пересчёт отражений по частям
 		# за несколько кадров вместо полного пересчёта каждый кадр.
 		env.sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+
+## Шаги отражения по экрану для прозрачной воды (ocean.gdshader): по таблице WaterKit
+## (assets/data/kit/water.json → reflect_steps, ключ — номер пресета). 0 — выкл.
+static func _set_water_ssr() -> void:
+	var steps := 0
+	var wk := Engine.get_main_loop() as SceneTree
+	var kit: Node = wk.root.get_node_or_null(^"WaterKit") if wk else null
+	if kit and kit.has_method(&"reflect_steps"):
+		steps = int(kit.call(&"reflect_steps", Settings.graphics_quality))
+	RenderingServer.global_shader_parameter_set(&"water_ssr_steps", float(steps))
 
 ## Солнце: каскады, дальность, мягкость.
 static func apply_sun(sun: DirectionalLight3D) -> void:

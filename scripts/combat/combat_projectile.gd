@@ -101,8 +101,15 @@ func _physics_process(delta: float) -> void:
 	# вода
 	var ws := BuildEnv.water_surface(to.x, to.z)
 	if not _in_water and to.y < ws and from.y >= ws - 0.05:
-		_in_water = true
 		var wp := Vector3(to.x, ws, to.z)
+		# v5.3 (WaterKit): плоский брошенный предмет на глади — блинчик (отскок, полёт дальше);
+		# иначе кит делает всплеск по классу размера (кольца, корона брызг, пузыри)
+		var wk := get_node_or_null(^"/root/WaterKit")
+		if wk and bool(wk.call(&"on_projectile_water", self, wp)):
+			global_position = Vector3(to.x, ws + 0.02, to.z)
+			_orient()
+			return
+		_in_water = true
 		if wdef:
 			GunFx.bullet_impact(self, null, wp, Vector3.UP, &"water", velocity)
 		else:

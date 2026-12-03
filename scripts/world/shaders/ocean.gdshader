@@ -54,6 +54,13 @@ global uniform float heat_haze;
 // v5.2: отражение костра (xyz — огонь, w — яркость 0..1) и закатное золото (sun_day низко)
 global uniform vec4 fire_glow;
 global uniform float sun_day;
+// v5.3 (WaterKit, п.26): отражения на спокойной воде (лагуна, штиль) — «SSR-lite» по экрану:
+// луч отражения в пространстве вида шагает по буферу глубины непрозрачных объектов (игрок,
+// камни, пальмы, лодка) и берёт их цвет из копии экрана. Шагов — по пресету графики
+// (water_ssr_steps: 0 — выкл. на Низком/Среднем). Небо отражает обычная радиальная карта.
+global uniform float water_ssr_steps;
+uniform sampler2D ssr_screen : hint_screen_texture, filter_linear_mipmap, repeat_disable;
+uniform sampler2D ssr_depth : hint_depth_texture, filter_nearest, repeat_disable;
 
 varying vec3 wpos;
 varying float depth_m;
@@ -236,6 +243,71 @@ float breaking_foam(vec2 p, float d, float dl) {
 	return clamp(f, 0.0, 1.0);
 }
 
+float ssr_view_z(vec2 uv, mat4 inv_proj) {
+	float dz = textureLod(ssr_depth, uv, 0.0).r;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	vec3 ndc = vec3(uv, dz) * 2.0 - 1.0;
+#else
+	vec3 ndc = vec3(uv * 2.0 - 1.0, dz);
+#endif
+	vec4 v = inv_proj * vec4(ndc, 1.0);
+	return v.z / v.w;
+}
+
+// Возвращает (цвет отражения, вес 0..1). vpos/vn — точка и нормаль в пространстве вида.
+// Шаг растёт с расстоянием; когда луч оказался ЗА поверхностью из буфера глубины — бинарное
+// уточнение между прошлой и текущей точкой (тонкие объекты — столб, ствол, человек — не
+// «проскакиваются» крупным шагом, отражение получается во всю высоту предмета).
+vec4 ssr_lite(vec3 vpos, vec3 vn, mat4 proj, mat4 inv_proj, int steps) {
+	vec3 r = normalize(reflect(normalize(vpos), vn));
+	float t_prev = 0.0;
+	float t = 0.25;
+	for (int i = 0; i < 64; i++) {
+		if (i >= steps) {
+			break;
+		}
+		vec3 q = vpos + r * t;
+		if (q.z > -0.05) {
+			break;   // луч ушёл за камеру
+		}
+		vec4 cp = proj * vec4(q, 1.0);
+		vec2 uv = cp.xy / cp.w * 0.5 + 0.5;
+		if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) {
+			break;
+		}
+		float sz = ssr_view_z(uv, inv_proj);
+		if (sz > q.z) {
+			// луч за поверхностью: уточняем точку пересечения
+			float a = t_prev;
+			float b = t;
+			for (int k = 0; k < 5; k++) {
+				float m = 0.5 * (a + b);
+				vec3 qm = vpos + r * m;
+				vec4 cm = proj * vec4(qm, 1.0);
+				vec2 um = cm.xy / cm.w * 0.5 + 0.5;
+				if (ssr_view_z(um, inv_proj) > qm.z) {
+					b = m;
+				} else {
+					a = m;
+				}
+			}
+			vec3 qh = vpos + r * b;
+			vec4 ch = proj * vec4(qh, 1.0);
+			vec2 uh = ch.xy / ch.w * 0.5 + 0.5;
+			float th = 0.4 + b * 0.04;          // «толщина» объекта для попадания
+			if (ssr_view_z(uh, inv_proj) - qh.z < th) {
+				vec2 e = min(uh, 1.0 - uh);
+				float edge = smoothstep(0.0, 0.08, min(e.x, e.y));
+				float fall = 1.0 - float(i) / float(max(steps, 1));
+				return vec4(textureLod(ssr_screen, uh, 0.0).rgb, edge * mix(0.6, 1.0, fall));
+			}
+		}
+		t_prev = t;
+		t = t * 1.12 + 0.18;
+	}
+	return vec4(0.0);
+}
+
 void fragment() {
 	vec2 p = wpos.xz;
 	float d = sample_depth(p);
@@ -408,9 +480,28 @@ void fragment() {
 		}
 	}
 	ROUGHNESS = mix(mix(0.05, 0.14, storm), 0.6, foam);
+	// отражения предметов и игрока на спокойной воде (лагуна, штиль; затихает в шторм, ветер, пену)
+	float ssr_w = 0.0;
+	if (water_ssr_steps > 0.5) {
+		float calm = (1.0 - storm) * (1.0 - 0.65 * wind_k) * (1.0 - foam);
+		float near = 1.0 - smoothstep(90.0, 160.0, length(p - cam_xz));
+		if (calm * near > 0.05) {
+			// отражение по сглаженной нормали (мелкая рябь не дробит картинку в шум)
+			vec3 vn = normalize(mix(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, 0.55));
+			vec4 rf = ssr_lite(VERTEX, vn, PROJECTION_MATRIX, INV_PROJECTION_MATRIX, int(water_ssr_steps));
+			if (rf.a > 0.0) {
+				float cosv = clamp(dot(normalize(VIEW), vn), 0.0, 1.0);
+				float fr = mix(0.35, 1.0, pow(1.0 - cosv, 2.0));
+				float w = rf.a * calm * near * fr;
+				ALBEDO *= 1.0 - w;
+				EMISSION += rf.rgb * w;
+				ssr_w = w;
+			}
+		}
+	}
 	// тонкий слой набежавшей воды на песке — зеркальный «мокрый блеск»
 	float sheet = 1.0 - smoothstep(0.02, 0.12, dl);
-	SPECULAR = mix(0.55, 0.75, sheet * (1.0 - foam));
+	SPECULAR = mix(0.55, 0.75, sheet * (1.0 - foam)) * (1.0 - ssr_w * 0.6);
 	METALLIC = 0.0;
 	// прозрачность: на мелководье видно дно
 	float a = mix(0.38, 0.97, smoothstep(0.0, 6.0, d));

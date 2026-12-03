@@ -396,8 +396,11 @@ func reef_factor(p: Vector2, h: float) -> float:
 func _sub(I: Dictionary, p: Vector2, d: float, steep: float = 0.0, shelf_w: float = 0.12, reef: float = 1.0) -> float:
 	var lee := 1.0 - smoothstep(-0.2, 0.6, _windward(p - (I.center as Vector2)))
 	var h := super._sub(I, p, d, steep, shelf_w, reef * (0.35 + 0.65 * lee))
-	if h > LOW_TIDE - 0.3 and d > 1.02:
-		h = minf(h, REEF_TOP)
+	# v5.3 (агент Q): было «h = min(h, REEF_TOP)» скачком на d > 1.02 — мелководье пляжа (−0,2 м)
+	# обрывалось вертикальной стенкой ~0,6–0,9 м до риф-плато −1,15 (видно из-под воды и сквозь гладь
+	# лагуны). Теперь дно плавно уходит к REEF_TOP на полосе d 1.0…1.12.
+	if h > REEF_TOP and d > 1.0:
+		h = lerpf(h, minf(h, REEF_TOP), smoothstep(1.0, 1.12, d))
 	return h
 
 ## Мангровые острова: вся низкая суша — мангровый лес/болото (не пляж).

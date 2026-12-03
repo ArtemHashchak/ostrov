@@ -218,7 +218,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"interact"):
 		interact()
 	elif event.is_action_pressed(&"drop"):
-		drop_selected()
+		# v5.3 (WaterKit): коротко — выбросить (как раньше), удержать — замах и бросок лёгкого предмета
+		_drop_hold_t = Time.get_ticks_msec() * 0.001
+	elif event.is_action_released(&"drop") and _drop_hold_t >= 0.0:
+		var held := Time.get_ticks_msec() * 0.001 - _drop_hold_t
+		_drop_hold_t = -1.0
+		if not throw_selected(held):
+			drop_selected()
 	elif event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
@@ -964,6 +970,28 @@ func drink_water() -> void:
 	thirst = minf(100.0, thirst + 25.0)
 	hands.play_use()
 	Events.toast.emit("Ты попил воды")
+
+var _drop_hold_t := -1.0
+
+## Удержание G дольше порога (water.json → throw.hold_s): бросить выбранный лёгкий предмет
+## (камень, ракушку, кокос…) — сила от длительности замаха. Плоские камни на гладкой воде
+## прыгают «блинчиками» (WaterKit). Возвращает false — бросать нечего / короткое нажатие.
+func throw_selected(hold_s: float) -> bool:
+	if carrying_log or inventory == null or swimming:
+		return false
+	var kit := get_node_or_null(^"/root/WaterKit")
+	var th: Dictionary = kit.call(&"throw_params") if kit else {"hold_s": 0.28, "max_mass": 2.0}
+	if hold_s < float(th.get("hold_s", 0.28)):
+		return false
+	var id := inventory.selected_id()
+	var d := Items.get_item(id)
+	if d == null or d.weight > float(th.get("max_mass", 2.0)):
+		return false
+	var look := get_look_dir()
+	var right := look.cross(Vector3.UP).normalized()
+	var power := clampf((hold_s - 0.1) / 0.9, 0.35, 1.0)
+	var o := camera.global_position + look * 0.4 + right * 0.2 - Vector3.UP * 0.1
+	return Combat.throw_item(self, id, o, (look + Vector3.UP * 0.06).normalized(), power) != null
 
 ## G: выбросить выбранный стек.
 func drop_selected() -> void:

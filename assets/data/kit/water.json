@@ -1,0 +1,65 @@
+{
+ "_doc": "Водный набор «конструктора» (WaterKit, v5.3, агент Q). Поведение задаётся ТИПАМИ водоёмов и классами размеров предметов, а не моделями/островами. Новый сеттинг (река, озеро, болото, бассейн) — новая запись здесь. Все радиусы и размеры — метры, времена — секунды.",
+
+ "types": {
+  "_doc": "Тип водоёма. calm 0..1 — насколько гладь (отражения, блинчики), reflect — сила отражения на глади, vent_rate — пузыри со дна (струек в минуту на 100 м² у камеры), fresh — пресная (водомерки), critters — какие мелкие обитатели живут у поверхности, droplet — цвет брызг.",
+  "ocean":     {"calm": 0.25, "reflect": 0.55, "vent_rate": 0.6, "fresh": false, "critters": [],                       "droplet": [0.85, 0.95, 1.0]},
+  "lagoon":    {"calm": 0.8,  "reflect": 1.0,  "vent_rate": 1.6, "fresh": false, "critters": ["fry", "sea_skater"],   "droplet": [0.9, 1.0, 1.0]},
+  "tide_pool": {"calm": 1.0,  "reflect": 1.0,  "vent_rate": 3.0, "fresh": false, "critters": ["fry"],                 "droplet": [0.9, 1.0, 1.0]},
+  "mangrove":  {"calm": 0.9,  "reflect": 0.8,  "vent_rate": 4.0, "fresh": false, "critters": ["fry", "sea_skater"],   "droplet": [0.75, 0.82, 0.7]},
+  "pond":      {"calm": 1.0,  "reflect": 1.0,  "vent_rate": 2.0, "fresh": true,  "critters": ["fry", "water_strider"], "droplet": [0.8, 0.9, 0.85]},
+  "puddle":    {"calm": 1.0,  "reflect": 1.0,  "vent_rate": 0.0, "fresh": true,  "critters": ["water_strider"],        "droplet": [0.7, 0.65, 0.55]},
+  "river":     {"calm": 0.4,  "reflect": 0.6,  "vent_rate": 0.5, "fresh": true,  "critters": ["fry"],                 "droplet": [0.85, 0.92, 0.95]}
+ },
+
+ "zone_to_type": {
+  "_doc": "Зона карты мира (ZoneMap.NAMES) → тип водоёма. Другой мир — своя таблица.",
+  "deep_ocean": "ocean", "ocean": "ocean", "reef_slope": "ocean", "reef_crest": "ocean",
+  "lagoon": "lagoon", "reef_flat": "lagoon", "shallows": "lagoon",
+  "mangrove_water": "mangrove", "mangrove": "mangrove", "freshwater": "pond"
+ },
+
+ "size_classes": {
+  "_doc": "Класс размера предмета, падающего в воду: max_m — до какого размера (м) класс подходит; drops — капель короны; drop_speed — м/с; ring — сила кольца на воде (WaterWakes); column — высота столба брызг, м; bubbles — пузырей при погружении; perceive — радиус «шума» для животных (Perception), м.",
+  "tiny":   {"max_m": 0.12, "drops": 6,  "drop_speed": 1.6, "ring": 0.25, "column": 0.0,  "bubbles": 3,  "perceive": 3.0},
+  "small":  {"max_m": 0.4,  "drops": 14, "drop_speed": 2.6, "ring": 0.5,  "column": 0.25, "bubbles": 8,  "perceive": 8.0},
+  "medium": {"max_m": 1.0,  "drops": 30, "drop_speed": 3.6, "ring": 0.9,  "column": 0.6,  "bubbles": 18, "perceive": 18.0},
+  "large":  {"max_m": 2.2,  "drops": 55, "drop_speed": 4.8, "ring": 1.4,  "column": 1.2,  "bubbles": 34, "perceive": 30.0},
+  "huge":   {"max_m": 99.0, "drops": 90, "drop_speed": 6.5, "ring": 2.0,  "column": 2.6,  "bubbles": 60, "perceive": 60.0}
+ },
+
+ "watch_groups": {
+  "_doc": "Какие узлы следить на вход в воду: группа → класс размера по умолчанию (\"auto\" — по габариту модели). Можно задать у узла meta water_size_class.",
+  "pickups": "small", "flora_pickups": "small", "supply_crates": "medium", "characters": "large", "animals": "auto", "water_entry": "auto"
+ },
+ "entry_min_speed": 1.2,
+
+ "skim": {
+  "_doc": "Блинчики. flatness предмета 0..1 (плоский камень ~0.8). Отскок, если угол к воде < max_angle_deg·flatness и скорость по горизонтали > min_speed. restitution — доля вертикальной скорости после отскока, keep — доля горизонтальной.",
+  "items": {"stone": 0.75, "shell": 0.9, "glass_shard": 0.85, "coin": 1.0},
+  "max_angle_deg": 32.0, "min_speed": 4.0, "restitution": 0.62, "keep": 0.8, "max_skips": 24, "calm_min": 0.15
+ },
+
+ "throw": {
+  "_doc": "Бросок любого лёгкого предмета: удерживать «Выбросить» дольше hold_s — замах, отпустить — бросок (коротко нажать — просто выбросить, как раньше).",
+  "hold_s": 0.28, "max_mass": 2.0
+ },
+
+ "drips": {
+  "_doc": "Капли с мокрого тела на земле: rate — капель/с при сырости 1; life — сколько сохнет пятно (на солнце быстрее); size — размер пятна, м.",
+  "rate": 9.0, "min_wetness": 0.12, "life": 45.0, "sun_dry": 2.2, "size": [0.035, 0.085], "max": 420
+ },
+
+ "exhale": {"_doc": "Выдох под водой: период, с; пузырей за выдох.", "period": [2.6, 4.8], "count": [6, 12]},
+ "step_bubbles": {"_doc": "Пузырьки из песка от шага на мелководье (глубина, м).", "depth": [0.08, 1.2], "stride": 0.65, "count": [2, 6]},
+ "leaf_drops": {"_doc": "Капли с мокрых листьев при касании: wet_min — порог сырости листвы (дождь/роса); count — капель за касание.", "wet_min": 0.25, "count": [8, 22], "cooldown": 2.5},
+
+ "critters": {
+  "_doc": "Мелкие обитатели у поверхности: depth — где живут (м), size — длина, flee — радиус испуга от ноги/всплеска, flee_speed — м/с, per_cell — сколько на клетку 8×8 м.",
+  "fry":           {"depth": [0.05, 0.9], "size": 0.04, "flee": 1.4, "flee_speed": 2.6, "per_cell": 5, "color": [0.32, 0.36, 0.34], "surface": false},
+  "sea_skater":    {"depth": [0.1, 99.0], "size": 0.012, "flee": 0.9, "flee_speed": 1.4, "per_cell": 2, "color": [0.12, 0.12, 0.12], "surface": true},
+  "water_strider": {"depth": [0.03, 99.0], "size": 0.018, "flee": 1.0, "flee_speed": 1.6, "per_cell": 3, "color": [0.15, 0.13, 0.1], "surface": true}
+ },
+
+ "reflect_steps": {"_doc": "Шагов экранного отражения на глади по пресету графики 0 низкое…3 ультра (0 — выкл; на «Среднем» — дешёвый вариант). Шаг растёт ×1,12: 18 шагов ≈ 12 м луча, 28 ≈ 40 м.", "0": 0, "1": 8, "2": 18, "3": 28}
+}
